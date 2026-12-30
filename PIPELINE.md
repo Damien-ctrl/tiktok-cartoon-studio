@@ -14,25 +14,23 @@ Test locally with `python main.py --dry-run --mock --regenerate`.
 Use Python 3.11 or newer, FFmpeg and ffprobe with libass, zoompan, AAC and libx264.
 Install the Python packages with `python -m pip install -r requirements.txt`.
 The editor synthesizes its own piano loop offline. There are no downloaded recordings.
-The -18 dB setting is gain on the bed, not measured relative loudness.
+The -20 dB setting is gain on the bed, not measured relative loudness.
 
 ## Motion
 
-New episodes use 20–24 shots over 65–75 seconds. Classic keyframes are enlarged
-locally from 576×1024 to 1080×1920. Each real keyframe and its motion prompt
-can be sent to a public Hugging Face Space. Use only material suitable for
-public processing. The anonymous Gradio worker has a single 45-second budget
-per shot, including queue time and download. It tries LTX and checks for an
-image input before using AnimateDiff. Leave SVD_NONCOMMERCIAL_RESEARCH unset
-for publishing. The optional SVD demo is restricted to noncommercial research.
+The editor uses 11 or 12 complete beats, 5 to 6 seconds each. A single
+Edge recording at -4% is aligned to word boundaries and sliced at PCM frame
+boundaries. Small global tempo corrections keep the episode within 63 to 72
+seconds. Overlong takes are rejected. Captions display one word at a time.
 
-If generation fails or returns a still, FFmpeg moves the camera and two layers
-of rain or dust. Check motion_source in the episode or the shot logs for the
-provider or local-parallax. Local effects do not animate character joints.
-Six extra frames per outgoing clip accommodate each 0.2 s xfade without
-shortening narration. Offline tests use smaller proxy clips for the final
-1080×1920 encode. Run python test_motion.py --dry-run --mock to exercise
-full-size clip conversion and timeout handling with synthetic input.
+Set HF_TOKEN in the ignored .env and repository secrets. Use only a free
+personal account. Public ZeroGPU Spaces receive the keyframe and motion prompt.
+Each shot has a shared 180-second budget across LTX, Wan and backup LTX.
+A missing keyframe, exhausted quota or invalid video stops preparation.
+No still-image replacement is used. The editor interpolates to 30 fps,
+scales and pads to 1080x1920 and uses nine frames for a 0.3 s dissolve.
+Offline renders use synthetic moving test patterns and silent audio.
+Run python test_motion.py --dry-run --mock for authenticated adapter checks.
 
 ## Offline verification
 
@@ -59,7 +57,7 @@ See [TikTok Login Kit](https://developers.tiktok.com/doc/login-kit-web/) and
 TikTok restricts unaudited clients and may reject personal/internal uploader apps.
 This workflow is for noncommercial content only. Do not self-approve commercial posts with it.
 
-Configure the six requested GitHub secrets from .env.example, including PUBLISH_MODE.
+Configure the repository secrets from .env.example, including HF_TOKEN and PUBLISH_MODE.
 Pollinations Classic uses no credentials. Requests are spaced at least 45 seconds apart.
 Pillow upscales 576×1024 source images to 1080×1920 locally. No paid image fallback.
 Add GH_PAT as an Actions repository secret. Use a fine-grained token limited to

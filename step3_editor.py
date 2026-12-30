@@ -47,15 +47,6 @@ def piano(path):
         f.writeframes(array.array("h",(int(x*gain) for x in buf)).tobytes())
 
 
-def chunks(words):
-    i = 0
-    while i<len(words):
-        left = len(words)-i
-        size = left if left<=4 else 3
-        yield words[i:i+size]
-        i += size
-
-
 def event(a,b,text,y=1280,color="FFFFFF",size=74):
     clean = text.replace("\\","").replace("{","").replace("}","").replace("\n"," ")
     size = min(size, int(820/max(1,len(clean)*.66)))
@@ -82,25 +73,21 @@ def render(folder, dest=OUTPUT):
         count = round(s["seconds"]*FPS)
         if s["clip_frames"]!=count+(HANDLE if i<len(e["scenes"])-1 else 0):
             raise ValueError("Incorrect overlap handle")
-        tempo = max(1.,duration/s["seconds"],s["last_word_end_ticks"]/10_000_000/s["seconds"])
-        if tempo>1.3:
-            raise ValueError("Narration too long for the planned scene")
-        stretch = f"atempo={tempo:.9f}," if tempo>1.000001 else ""
+        if abs(duration-count/FPS)>.001:
+            raise ValueError("Voice slice does not match scene frame count")
         start = round(frames*10_000_000/FPS)
         frames += count
         words = json.loads(sound.with_suffix(".words.json").read_text(encoding="utf-8"))
-        for j,group in enumerate(chunks(words)):
-            subs.append(event(start+round(group[0][0]/tempo),start+round(group[-1][1]/tempo),
-                              " ".join(w[2] for w in group).upper(),
-                              color="00E6FF" if j%2 else "FFFFFF"))
+        for j,(a,b,text) in enumerate(words):
+            subs.append(event(start+a,start+b,text.upper(),color="00E6FF" if j%2 else "FFFFFF"))
         args += ["-threads","1","-i",s["clip"],"-i",s["voiceover"]]
         graph += [
             f"[{2*i}:v]fps=30,setsar=1,format=yuv444p,settb=1/30,setpts=N[v{i}]",
-            f"[{2*i+1}:a]aresample=48000,aformat=channel_layouts=stereo,{stretch}apad,"
+            f"[{2*i+1}:a]aresample=48000,aformat=channel_layouts=stereo,apad,"
             f"atrim=end_sample={count*1600},asetpts=N/SR/TB[a{i}]"]
         if i:
-            transition = ("fade","slideleft","dissolve","fade")[i%4]
-            graph.append(f"[cut{i-1}][v{i}]xfade=transition={transition}:duration=0.2:"
+            transition = "fade"
+            graph.append(f"[cut{i-1}][v{i}]xfade=transition={transition}:duration=0.3:"
                          f"offset={(frames-count)/FPS:.6f}[cut{i}]")
         else:
             graph.append("[v0]null[cut0]")
@@ -124,7 +111,7 @@ def render(folder, dest=OUTPUT):
         if p<total:
             layers += f"drawbox=x=75:y=790:w=930:h=200:c=black@0.82:t=fill:enable='gte(t,{length-2.8})',"
     graph += [f"[cut]{layers}ass=pop.ass[out]",
-              f"[{2*n}:a]atrim=end_sample={frames*800},aresample=48000,volume=-18dB,"
+              f"[{2*n}:a]atrim=end_sample={frames*800},aresample=48000,volume=-20dB,"
               f"afade=out:st={length-1}:d=1[bed]",
               "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:latency=1[mix]"]
     tmp = dest.with_suffix(".partial.mp4")

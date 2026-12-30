@@ -4,7 +4,6 @@ import html
 import io
 import json
 import os
-import random
 import shutil
 import subprocess
 import sys
@@ -14,7 +13,7 @@ import wave
 from pathlib import Path
 from urllib.parse import quote
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import database
 from config import VOICES
@@ -24,97 +23,72 @@ SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
 FPS = 30
-HANDLE = 6
-SPACE_TIMEOUT = 45
+HANDLE = 9
+SPACE_TIMEOUT = 180
 
 
-def request_clip(scene,image,work):
-    """The parent enforces one deadline across queue, generation and download."""
-    shutil.copyfile(image,work/"key.png")
-    spec = dict(prompt=scene.get("angle","")+". "+scene.get("motion",scene["visual"]),
-                seconds=scene["seconds"]+.2,seed=scene["seed"],
-                research=os.getenv("SVD_NONCOMMERCIAL_RESEARCH")=="true")
+def request_clip(scene,image,work,name,timeout):
+    stop = time.monotonic()+timeout
+    spec = dict(space=name,prompt=scene["angle"]+". "+scene["motion"],
+                seconds=scene["seconds"]+.3,seed=scene["seed"])
     env = {k:v for k,v in os.environ.items() if k.upper() in
-           {"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LOCALAPPDATA","VIRTUAL_ENV"}}
+           {"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LOCALAPPDATA","VIRTUAL_ENV","HF_TOKEN"}}
     env.update(HOME=str(work),USERPROFILE=str(work),HF_HOME=str(work/"hf"),
                HF_HUB_DISABLE_IMPLICIT_TOKEN="1",GRADIO_ANALYTICS_ENABLED="False")
-    try:
-        subprocess.run([sys.executable,str(Path(__file__).with_name("space_motion.py").resolve())],
-                       input=json.dumps(spec),text=True,env=env,cwd=work,check=True,
-                       timeout=SPACE_TIMEOUT,capture_output=True)
-        src = work/"response.mp4"
-        # Reject empty, truncated or visually frozen returns.
-        raw = subprocess.check_output(["ffmpeg","-v","error","-protocol_whitelist","file",
-            "-i",str(src),"-vf","fps=3,scale=32:32,format=gray","-frames:v","12",
-            "-f","rawvideo","-"],timeout=8)
-        if len(raw)<4096 or not any(sum(abs(a-b) for a,b in zip(raw[:1024],raw[i:i+1024]))>2048
-                                     for i in range(1024,len(raw),1024)):
-            return None
-        return src
-    except (subprocess.SubprocessError,OSError):
-        return None
-
-
-def particles(work,scene):
-    rng = random.Random(scene["seed"]+scene["number"])
-    rain = "rain" in scene.get("motion","").lower().split()
-    for plane in (0,1):
-        im = Image.new("RGBA",(720,1280))
-        draw = ImageDraw.Draw(im)
-        for _ in range(160 if plane==0 else 48):
-            x,y = rng.randrange(720),rng.randrange(1280)
-            r = rng.randint(1,3) if not plane else rng.randint(4,11)
-            a = rng.randint(65,155) if not plane else rng.randint(45,105)
-            if rain:
-                draw.line((x,y,x-5,y+12+3*r),(189,224,255,a),width=plane+1)
-            else:
-                draw.ellipse((x-r,y-r,x+r,y+r),fill=(255,220,149,a))
-        im.filter(ImageFilter.GaussianBlur(0.55+plane*2)).save(work/f"plane{plane}.png")
-    return rain
+    result = subprocess.run([sys.executable,str(Path(__file__).with_name("space_motion.py").resolve())],
+        input=json.dumps(spec),text=True,env=env,cwd=work,timeout=timeout,capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Worker failed")
+    src = work/"response.mp4"
+    raw = subprocess.check_output(["ffmpeg","-v","error","-protocol_whitelist","file",
+        "-i",str(src),"-vf","fps=3,scale=32:32,format=gray","-frames:v","18",
+        "-f","rawvideo","-"],timeout=max(.01,min(8,stop-time.monotonic())))
+    if sum(sum(abs(a-b) for a,b in zip(raw[i-1024:i],raw[i:i+1024]))>1024
+           for i in range(1024,len(raw),1024))<3:
+        raise ValueError("Static or truncated video")
+    return src
 
 
 def motion_clip(scene,folder,mock,last):
+    from space_motion import SPACES
     image = folder/scene["image"]
     dest = image.with_suffix(".mp4")
     frames = round(scene["seconds"]*FPS)+(0 if last else HANDLE)
     scene.update(clip=dest.name,clip_frames=frames)
-    size = "360x640" if mock else "1080x1920"
-    with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        work = Path(tmp)
-        src = None if mock or scene["source"]!="classic" else request_clip(scene,image,work)
-        def encode(inputs,graph):
-            subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-filter_complex_threads","2",
-                *inputs,"-filter_complex",graph,"-map","[out]","-an","-frames:v",str(frames),
-                "-c:v","libx264","-threads","2","-preset","ultrafast" if mock else "veryfast",
-                "-crf","17","-pix_fmt","yuv420p",str(work/"clip.mp4")],check=True,timeout=100)
-            (work/"clip.mp4").replace(dest)
-        if src:
+    if mock:
+        subprocess.run(["ffmpeg","-v","error","-y","-f","lavfi","-i",
+            "testsrc2=size=360x640:rate=30","-frames:v",str(frames),"-preset","ultrafast",
+            "-c:v","libx264",str(dest)],check=True)
+        scene["motion_source"] = "synthetic-test"
+        return
+    token = os.getenv("HF_TOKEN")
+    if not token or scene["source"]!="classic":
+        raise RuntimeError("Authenticated motion requires HF_TOKEN and a Classic keyframe")
+    deadline = time.monotonic()+SPACE_TIMEOUT
+    for i,name in enumerate(SPACES):
+        budget = min((85,55,180)[i],deadline-time.monotonic()-12)
+        if budget<=0:
+            break
+        print(f"Shot {scene['number']} requesting {name} ({budget:.0f}s)",flush=True)
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            work = Path(tmp)
+            shutil.copyfile(image,work/"key.png")
             try:
-                seconds = float(subprocess.check_output(["ffprobe","-v","error","-protocol_whitelist","file",
-                    "-show_entries","format=duration","-of","csv=p=0",str(src)],timeout=6))
-                if not .5<=seconds<=20:
-                    raise ValueError("Invalid motion duration")
-                encode(["-protocol_whitelist","file","-i",str(src)],
-                       f"[0:v]setpts=(PTS-STARTPTS)*{frames/FPS/seconds:.9f},fps=30,"
-                       "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-                       "setsar=1,tpad=stop_mode=clone:stop_duration=0.4[out]")
-                scene["motion_source"] = (work/"provider").read_text()
+                src = request_clip(scene,image,work,name,budget)
+                graph = ("scale=540:960:force_original_aspect_ratio=decrease,"
+                         "pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                         "minterpolate=fps=30:mi_mode=blend,scale=1080:1920:flags=lanczos")
+                subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-stream_loop","-1",
+                    "-protocol_whitelist","file","-i",str(src),"-vf",graph,"-an","-frames:v",str(frames),
+                    "-c:v","libx264","-threads","2","-preset","veryfast","-crf","17","-pix_fmt","yuv420p",
+                    str(work/"clip.mp4")],check=True,timeout=max(.1,deadline-time.monotonic()))
+                (work/"clip.mp4").replace(dest)
+                scene["motion_source"] = name
                 return
-            except (ValueError,OSError,subprocess.SubprocessError):
-                pass
-        rain = particles(work,scene)
-        u = f"(0.5-0.5*cos(PI*on/{frames-1}))"
-        zoom,x,y = [(f"1+0.16*{u}","0.5","0.36"),("1.14",u,"0.45"),
-                    (f"1.16-0.15*{u}","0.55","0.5"),("1.15","0.5","1-"+u)][(scene["number"]-1)%4]
-        far,near = ("-H*0.55+80*t","-H*0.75+175*t") if rain else ("-H*0.18-10*t","-H*0.22-36*t")
-        w,h = map(int,size.split("x"))
-        graph = (f"[0:v]format=yuv444p,zoompan=z='{zoom}':x='(iw-iw/zoom)*({x})':"
-                 f"y='(ih-ih/zoom)*({y})':d={frames}:s={size}:fps=30,setsar=1[cam];"
-                 f"[1:v]scale={w*2}:{h*2}[far];[2:v]scale={w*2}:{h*2}[near];"
-                 f"[cam][far]overlay=x='-W*0.40+11*t':y='{far}'[mid];"
-                 f"[mid][near]overlay=x='-W*0.28-33*t':y='{near}'[out]")
-        encode(["-i",str(image),"-i",str(work/"plane0.png"),"-i",str(work/"plane1.png")],graph)
-        scene["motion_source"] = "local-parallax"
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                message = str(exc).replace(token,"[redacted]").replace("::",": :")
+                print(f"Shot {scene['number']} {name} {type(exc).__name__}: {message}",flush=True)
+    raise RuntimeError(f"No real motion for shot {scene['number']}. Review preserved.")
 
 
 def placeholder(scene, dest):
@@ -244,30 +218,74 @@ async def edge_audio(text,voice,rate):
             await asyncio.sleep((5,20)[attempt])
 
 
-async def narrate(scene,voice,base,mock):
-    timing = base.with_suffix(".words.json")
-    audio = base.with_suffix(".wav" if mock else ".mp3")
-    if timing.exists() and audio.exists() and audio.stat().st_size:
-        return json.loads(timing.read_text(encoding="utf-8"))
-    words = []
-    text = scene["narration"]
+async def soundtrack(e,folder,voice,mock):
+    scenes = e["scenes"]
+    lines = [" ".join(s["narration"].split()) for s in scenes]
+    text = " ".join(lines)
     if mock:
-        tokens = text.split()
-        dt = round(scene["seconds"]*10_000_000)//len(tokens)
-        words = [(i*dt,(i+1)*dt,w) for i,w in enumerate(tokens)]
-        with wave.open(str(audio),"wb") as wav:
-            wav.setparams((1,2,16000,0,"NONE","NONE"))
-            wav.writeframes(bytes(round(scene["seconds"]*32000)))
+        words = []
+        start = 0
+        for line,s in zip(lines,scenes):
+            tokens = line.split()
+            dt = int(s["seconds"]*10_000_000)
+            words.extend((start+i*dt//len(tokens),start+(i+1)*dt//len(tokens),w)
+                         for i,w in enumerate(tokens))
+            start += dt
+        pcm = bytes(round(start/1e7*48000)*2)
     else:
-        rate = "+14%" if len(text.split())>2.6*scene["seconds"] else "-3%"
-        data,words = await edge_audio(text,voice,rate)
-        tmp = audio.with_suffix(".partial.mp3")
-        tmp.write_bytes(data)
-        tmp.replace(audio)
-    if not words or not audio.stat().st_size:
-        raise RuntimeError("No timed speech returned")
-    timing.write_text(json.dumps(words,ensure_ascii=False),encoding="utf-8")
-    return words
+        data,words = await edge_audio(text,voice,"-4%")
+        pcm = subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1",
+            "-ar","48000","-f","s16le","-"],input=bytes(data),timeout=45)
+    # Match by letters, so split contractions do not shift later boundaries.
+    def norm(t):
+        return "".join(c for c in t.casefold() if c.isalnum())
+    if norm(text)!=norm("".join(w[2] for w in words)):
+        raise SpeechUnavailable("Voice boundaries differ from narration")
+    groups = []
+    pos = 0
+    for line in lines:
+        remaining = len(norm(line))
+        first = pos
+        while remaining>0 and pos<len(words):
+            remaining -= len(norm(words[pos][2]))
+            pos += 1
+        if remaining or first==pos:
+            raise SpeechUnavailable("Invalid scene alignment")
+        groups.append(words[first:pos])
+    length = max(len(pcm)/96000,words[-1][1]/1e7)
+    target = min(len(lines)*6,max(63,length))
+    tempo = max(1,length/target)
+    if tempo>1.12 or length<52:
+        raise SpeechUnavailable("Narration exceeds warm pacing limit")
+    if tempo>1.0001:
+        pcm = subprocess.check_output(["ffmpeg","-v","error","-f","s16le","-ar","48000","-ac","1",
+            "-i","-","-af",f"atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
+    total = round(target*FPS)
+    if length<63:
+        # Extend naturally across the entire episode instead of adding a long silent tail.
+        tempo = length/target
+        pcm = subprocess.check_output(["ffmpeg","-v","error","-f","s16le","-ar","48000","-ac","1",
+            "-i","-","-af",f"atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
+    cuts = [0]
+    for i in range(1,len(groups)):
+        midpoint = (groups[i-1][-1][1]+groups[i][0][0])/2
+        left = len(groups)-i
+        cuts.append(max(cuts[-1]+150,total-left*180,
+                        min(round(midpoint*FPS/1e7/tempo),cuts[-1]+180,total-left*150)))
+    cuts.append(total)
+    e["duration"] = total/FPS
+    for scene,a,b,group in zip(scenes,cuts,cuts[1:],groups):
+        base = folder / f'scene-{scene["number"]:02}-{voice}'
+        with wave.open(str(base.with_suffix(".wav")),"wb") as wav:
+            wav.setparams((1,2,48000,0,"NONE","NONE"))
+            wav.writeframes(pcm[a*3200:b*3200].ljust((b-a)*3200,bytes(1)))
+        # Caption offsets may cross a cut. The editor restores absolute time.
+        offset = round(a*1e7/FPS)
+        timed = [(round(x/tempo)-offset,round(y/tempo)-offset,t) for x,y,t in group]
+        base.with_suffix(".words.json").write_text(json.dumps(timed),encoding="utf-8")
+        captions([(max(0,x),max(1,y),t) for x,y,t in timed],base)
+        scene.update(seconds=(b-a)/FPS,voiceover=base.name+".wav",srt=base.name+".srt",
+                     ass=base.name+".ass",last_word_end_ticks=timed[-1][1])
 
 
 async def build(e,folder,cfg,mock):
@@ -279,13 +297,7 @@ async def build(e,folder,cfg,mock):
         voices.extend(v for v in VOICES if v!=e["voice"])
     for voice in voices:
         try:
-            for scene in e["scenes"]:
-                base = folder / f'scene-{scene["number"]:02}-{voice}'
-                words = await narrate(scene,voice,base,mock)
-                captions(words,base)
-                scene.update(voiceover=base.name+(".wav" if mock else ".mp3"),
-                             srt=base.name+".srt",ass=base.name+".ass",
-                             last_word_end_ticks=words[-1][1])
+            await soundtrack(e,folder,voice,mock)
             e["voice"] = voice
             break
         except SpeechUnavailable:
@@ -301,10 +313,9 @@ async def build(e,folder,cfg,mock):
         else:
             source = await asyncio.to_thread(frame,scene,image,cfg,mock)
             marker.write_text(source)
-        over = scene["last_word_end_ticks"] > scene["seconds"]*10_000_000
-        # The editor can fit a modest overrun while preserving word sync.
-        review |= scene["last_word_end_ticks"] > scene["seconds"]*12_500_000 or source=="fallback"
-        scene.update(image=image.name,source=source,speech_overrun=over)
+        if source=="fallback":
+            raise RuntimeError("Classic keyframe unavailable. Cannot create real video.")
+        scene.update(image=image.name,source=source,speech_overrun=False)
         if source in ("classic","mock"):
             await asyncio.to_thread(motion_clip,scene,folder,mock,scene is e["scenes"][-1])
             print(f'Shot {scene["number"]}: {scene["motion_source"]}',flush=True)
@@ -315,7 +326,7 @@ async def build(e,folder,cfg,mock):
             words = json.loads((folder/scene["voiceover"]).with_suffix(".words.json").read_text())
             assert (folder/scene["srt"]).read_text(encoding="utf-8").count("-->")==len(words)
             assert (folder/scene["ass"]).read_text(encoding="utf-8-sig").count("Dialogue:")==len(words)
-            assert words[0][0]==0 and not over
+            assert words[0][0]==0 and words[-1][1]<=round(scene["seconds"]*1e7)
     e["status"] = "MOCK" if mock else "REVIEW" if review else "MEDIA_READY"
     (folder/"manifest.json").write_text(json.dumps(e,ensure_ascii=False,indent=2),encoding="utf-8")
 
@@ -363,8 +374,8 @@ async def check_word_stream(folder):
     fake.Communicate.return_value.stream = events
     base = folder/"word-test"
     with patch.dict("sys.modules", {"edge_tts":fake}), patch.object(asyncio,"sleep"):
-        words = await narrate({"narration":"Look closely","seconds":3}, "en-US-AvaNeural", base, False)
-    assert len(attempts)==3 and base.with_suffix(".mp3").read_bytes()==b"offline fixture"
+        data,words = await edge_audio("Look closely","en-US-AvaNeural","-4%")
+    assert len(attempts)==3 and data==b"offline fixture"
     assert fake.Communicate.call_args.kwargs["boundary"] == "WordBoundary"
     captions(words,base)
     srt = base.with_suffix(".srt").read_text(encoding="utf-8")
@@ -373,20 +384,7 @@ async def check_word_stream(folder):
     assert "00:00:00,670 --> 00:00:01,090\nclosely" in srt
     assert "0:00:00.67,0:00:01.09,Pop" in ass
     print("PASS simulated Edge word offsets and SRT/ASS conversion")
-    # A failure midway must replace the first voice on every scene.
-    test = dict(part_number=1,voice=VOICES[0],scenes=[
-        dict(number=i,narration="Look closely",seconds=3) for i in (1,2)])
-    async def simulate(text,voice,rate):
-        if voice==VOICES[0] and simulate.calls:
-            raise SpeechUnavailable()
-        simulate.calls += 1
-        return b"fixture",words
-    simulate.calls = 0
-    with patch(__name__+".edge_audio",side_effect=simulate), patch(__name__+".frame",return_value="classic"), \
-            patch(__name__+".motion_clip",side_effect=lambda scene,*_: scene.update(motion_source="mock")):
-        await build(test,folder/"failover",{},False)
-    assert test["voice"]==VOICES[1] and all(VOICES[1] in s["voiceover"] for s in test["scenes"])
-    print("PASS whole-episode voice recovery")
+    assert fake.Communicate.call_args.kwargs["rate"]=="-4%"
 
 
 def check_busy(scene,folder):

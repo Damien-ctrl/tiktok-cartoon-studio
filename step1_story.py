@@ -25,13 +25,8 @@ MOVES = ("Pipkin blinks as tears gather and turns toward the sound.",
 
 
 def timing(n):
-    count = random.randint(20,24)
-    slots = [random.choice((2.5,3,3.5)) for _ in range(count-1)]
-    for target,step in ((65,.5),(75,-.5)):
-        while (target-3-sum(slots))*step > 0:
-            k = random.choice([i for i,t in enumerate(slots) if 2.5<=t+step<=3.5])
-            slots[k] += step
-    return [3]+slots
+    # Ten six-second scenes cannot reach 62 seconds.
+    return random.choice(([6]*11,[5.5]*12))
 
 
 def mock_story(n, p, times):
@@ -47,10 +42,10 @@ def mock_story(n, p, times):
                 hashtags=["#Kindness","#Animation","#Storytime","#Fox","#Hope"],
                 scenes=[dict(visual=f"Part {p}, beat {i+1}. {beats[p-1]}",
                              motion=MOVES[i%4],
-                             narration=("The bell suddenly went silent!" if i == 0 else
-                                        "Then a shadow reached for the bell!" if i == len(times)-1 and p<n else
-                                        "One small kindness brought everyone home." if i == len(times)-1 else
-                                        f"Pipkin followed footprint number {i} in the snow."))
+                             narration=("When the little silver bell fell silent, Pipkin knew someone was still missing in the snow." if i==0 else
+                                        "Just as he reached the doorway, a familiar voice called his name from the darkness." if i==len(times)-1 and p<n else
+                                        "That night the village learned that even the smallest act of kindness could guide someone home." if i==len(times)-1 else
+                                        "Pipkin followed the tiny footprints through the snow, wondering who had left the lantern burning."))
                         for i in range(len(times))])
 
 
@@ -87,9 +82,9 @@ Use the matching camera angle from angles. For visual, describe the opening pose
 place and gaze. For motion, name the character, a concrete physical action, and
 its visible consequence, such as turning to catch a falling letter as rain spatters.
 Match the direction of travel and prop placement across cuts. Avoid static poses.
-Keep narration connected across cuts. Allow about two spoken words
-per second. The first three seconds must show an immediate emotional shock in action.
-Use at most six spoken words for the hook and at most 2.4 words per second thereafter.
+Write one complete emotional sentence per scene, 14 to 22 words, preferably 14 or 15.
+Connect beats like one continuous bedtime story. No fragments, headings, digits or abbreviations.
+Open with an emotional surprise. Each motion includes an expressive physical action and gentle camera movement.
 Never reuse an excluded premise, even paraphrased. Respect saved canon and previous
 events exactly. On nonfinal parts end with an unresolved emotional reveal. Only
 the final episode resolves the story with a concrete heartwarming moral twist.
@@ -155,32 +150,12 @@ def generate(path, cfg, parts=None, mock=False):
         return e
 
 
-def local_recut(original):
-    """Split the longest lines first, keeping every spoken word in order."""
-    actions = ("The character blinks and turns toward the light.",
-               "The character leans forward and lifts their head.",
-               "The character takes a careful step and looks around.",
-               "The character straightens and looks up.")
-    shots = [dict(visual=s["visual"],narration=s["narration"],
-                  motion=s.get("motion")) for s in original]
-    while len(shots)<22 or (len(shots)<24 and
-                            any(len(s["narration"].split())>8 for s in shots)):
-        i = max(range(len(shots)),key=lambda k:len(shots[k]["narration"].split()))
-        words = shots[i]["narration"].split()
-        if len(words)<2:
-            break
-        mid = len(words)//2
-        shots[i:i+1] = [dict(shots[i],narration=" ".join(chunk))
-                        for chunk in (words[:mid],words[mid:])]
-    if not 20<=len(shots)<=24:
-        raise ValueError("Saved script cannot be split into 20–24 shots")
-    for i,s in enumerate(shots):
-        s["motion"] = s["motion"] or actions[i%4]
-    times = [3]*len(shots)
-    for i in sorted(range(1,len(shots)),key=lambda j:-len(shots[j]["narration"].split())):
-        if sum(times)<65 or (sum(times)<75 and len(shots[i]["narration"].split())>6):
-            times[i] = 3.5
-    return shots,times
+def valid_beats(shots):
+    return isinstance(shots,list) and len(shots) in (11,12) and all(
+        isinstance(s,dict) and all(isinstance(s.get(k),str) and s[k].strip()
+                                  for k in ("visual","motion","narration"))
+        and 14<=len(s["narration"].split())<=22 and s["narration"].strip().endswith((".", "!", "?", "…", "”", '"'))
+        for s in shots)
 
 
 def recut(e,cfg,mock):
@@ -188,26 +163,29 @@ def recut(e,cfg,mock):
     times = timing(n)
     context = dict(original_episode=e,total_parts=n,part_number=p,seconds=times,
                    angles=[ANGLES[i%4] for i in range(len(times))])
-    try:
-        response = mock_story(n,p,times) if mock else request_story(cfg,context)
+    for attempt in range(2):
+        try:
+            response = mock_story(n,p,times) if mock else request_story(cfg,context)
+        except StoryUnavailable:
+            if not valid_beats(e["scenes"]):
+                raise
+            response = e
         shots = response.get("scenes") if isinstance(response,dict) else None
-        if not isinstance(shots,list) or len(shots)!=len(times):
-            count = len(shots) if isinstance(shots,list) else 0
-            print(f"Expected {len(times)} shots, received {count}. Recutting saved narration locally.",flush=True)
-            shots,times = local_recut(e["scenes"])
-        elif any(not isinstance(s,dict) or any(
-                not isinstance(s.get(k),str) or not s[k].strip()
-                for k in ("motion","visual","narration")) for s in shots):
-            print("Incomplete shot data. Recutting saved narration locally.",flush=True)
-            shots,times = local_recut(e["scenes"])
-    except StoryUnavailable:
-        print("Gemini busy, recutting the saved narration locally",flush=True)
-        shots,times = local_recut(e["scenes"])
+        if valid_beats(shots):
+            break
+        context["correction"] = "Return exactly eleven complete beats, each 14 to 15 words ending with punctuation."
+        context.update(seconds=[6]*11,angles=[ANGLES[i%4] for i in range(11)])
+    else:
+        raise ValueError("No complete 11-12 scene narration. Prior review preserved.")
+    times = [66/len(shots)]*len(shots)
     e.update(scenes=shots,duration=sum(times))
     storyboard(e,times)
 
 
 def storyboard(e,times):
+    if not valid_beats(e["scenes"]):
+        raise ValueError("Expected 11 or 12 complete narrative beats of 14-22 words")
+    times = [66/len(e["scenes"])]*len(e["scenes"])
     seed,p,n = e["visual_seed"],e["part_number"],e["total_parts"]
     if len(e["scenes"]) != len(times):
         raise ValueError("Wrong scene count")
@@ -252,10 +230,10 @@ def cli(media=None):
             lock = lock or identity
             assert identity == lock and e["part_number"]==p and e["total_parts"]==n
             scenes = e["scenes"]
-            assert 20<=len(scenes)<=24 and 65<=e["duration"]<=75
-            assert all(2.5<=s["seconds"]<=3.5 and s["motion"] and s["angle"]==ANGLES[i%4]
+            assert 11<=len(scenes)<=12 and 65<=e["duration"]<=75
+            assert all(5<=s["seconds"]<=6 and s["motion"] and s["angle"]==ANGLES[i%4]
                        for i,s in enumerate(scenes))
-            assert scenes[0]["seconds"]==3 and scenes[0]["role"]=="hook"
+            assert scenes[0]["seconds"]>=5 and scenes[0]["role"]=="hook"
             assert all(s["prompt"].startswith(e["character_sheet"]) and
                        s["prompt"].endswith(STYLE) and s["seed"]==e["visual_seed"] for s in scenes)
             assert bool(scenes[-1]["overlay"]) == (p<n)

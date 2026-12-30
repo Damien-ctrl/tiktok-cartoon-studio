@@ -1,4 +1,5 @@
 """Offline regression checks for both full-resolution clip paths."""
+import os
 import subprocess
 import sys
 import tempfile
@@ -14,23 +15,24 @@ def check_adapter(folder):
     client = Mock()
     client.handle_file.side_effect = str
     api = client.Client.return_value
-    keys = ["input_image_filepath", "mode", "prompt", "duration_ui", "seed_ui"]
-    api.view_api.return_value = {"named_endpoints": {"/image_to_video": {
-        "parameters": [{"parameter_name": k} for k in keys]}}}
+    http = Mock()
+    http.get.return_value.json.return_value = dict(type="user",isPro=False,
+        runtime={"hardware":{"current":"zero-a10g"}})
     downloaded = folder / "generated.mp4"
     downloaded.write_bytes(b"adapter fixture")
     api.predict.return_value = ({"video": str(downloaded)}, 17)
-    with patch.dict(sys.modules, gradio_client=client), patch.object(Path, "cwd", return_value=folder):
-        space_motion.generate(dict(research=False, prompt="rain falls", seconds=3.2, seed=17))
+    with patch.dict(sys.modules, gradio_client=client, requests=http), patch.object(Path, "cwd", return_value=folder):
+        space_motion.generate(dict(space=space_motion.SPACES[0], prompt="rain falls", seconds=3.2, seed=17))
+    assert client.Client.call_args.kwargs["hf_token"]=="fixture"
     api.predict.assert_called_once_with(api_name="/image_to_video",
         input_image_filepath=str(folder / "key.png"), mode="image-to-video",
-        prompt="rain falls", duration_ui=3.2, seed_ui=17)
+        prompt="rain falls", duration_ui=3.2, seed_ui=17,randomize_seed=False,height_ui=768,width_ui=448)
     assert (folder / "response.mp4").read_bytes() == downloaded.read_bytes()
     print("PASS simulated Gradio upload and download")
 
 
 def check(folder):
-    shot = dict(number=1, seconds=3, seed=17, visual="bridge", motion="rain falls",
+    shot = dict(number=1, seconds=3, seed=17, angle="wide",visual="bridge", motion="rain falls",
                 image="frame.png", source="classic")
     image = folder / shot["image"]
     Image.new("RGB", media.SIZE, "#382958").save(image)
@@ -39,10 +41,10 @@ def check(folder):
     def worker(cmd, **kwargs):
         if "space_motion.py" not in str(cmd):
             return run(cmd, **kwargs)
-        assert kwargs["timeout"] == 45
-        assert not {"HF_TOKEN", "GEMINI_API_KEY", "GH_TOKEN"}.intersection(kwargs["env"])
-        if busy:
-            raise subprocess.TimeoutExpired(cmd, 45)
+        assert 0<kwargs["timeout"]<=180 and kwargs["env"]["HF_TOKEN"]=="fixture"
+        assert not {"GEMINI_API_KEY", "GH_TOKEN"}.intersection(kwargs["env"])
+        if busy or space_motion.SPACES[0] in kwargs["input"] or "ltx-video-distilled" in kwargs["input"]:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
         work = kwargs["cwd"]
         (work / "provider").write_text("synthetic")
         return run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
@@ -51,12 +53,16 @@ def check(folder):
 
     for busy in (True, False):
         with patch.object(subprocess, "run", side_effect=worker):
-            media.motion_clip(shot, folder, False, False)
-        assert shot["motion_source"] == ("local-parallax" if busy else "synthetic")
+            try:
+                media.motion_clip(shot, folder, False, False)
+            except RuntimeError as exc:
+                assert busy and "No real motion" in str(exc) and not (folder/shot["clip"]).exists()
+                continue
+        assert not busy and shot["motion_source"]==space_motion.SPACES[1]
         clip = folder / shot["clip"]
         info = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
             "stream=width,height,nb_frames", "-of", "csv=p=0", str(clip)])
-        assert info.strip() == b"1080,1920,96", info
+        assert info.strip() == b"1080,1920,99", info
         frames = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(clip),
             "-vf", "fps=1,scale=90:160,format=gray", "-f", "rawvideo", "-"])
         assert len(frames) >= 28800 and frames[:14400] != frames[14400:28800]
@@ -66,6 +72,6 @@ def check(folder):
 if __name__ == "__main__":
     if sys.argv[1:] != ["--dry-run", "--mock"]:
         raise SystemExit("Use --dry-run --mock")
-    with tempfile.TemporaryDirectory() as tmp:
+    with patch.dict(os.environ,HF_TOKEN="fixture"), tempfile.TemporaryDirectory() as tmp:
         check(Path(tmp))
         check_adapter(Path(tmp).resolve())

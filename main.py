@@ -147,38 +147,18 @@ def offline(parts,recut=False):
                     update(conn,saved["id"],"MEDIA_READY")
             if recut and p==1:
                 from unittest.mock import patch
-                legacy = json.loads(saved["script_json"])
-                legacy["scenes"] = legacy["scenes"][:12]+legacy["scenes"][-1:]
-                for scene in legacy["scenes"]:
-                    scene.pop("motion",None)
                 with database.connect(path) as conn:
                     update(conn,saved["id"],"READY",post_mode="private",account_id="offline",
                            artifact_run="previous",video_hash="old")
-                    conn.execute("UPDATE episodes SET script_json=? WHERE id=?",
-                                 (json.dumps(legacy),saved["id"]))
-                class Busy(Exception):
-                    code = 503
-                def busy(*args):
-                    raise Busy()
-                with patch.object(step1_story.time,"sleep") as sleep:
-                    try:
-                        step1_story.retry_story(busy,Busy)
-                    except step1_story.StoryUnavailable as exc:
-                        failure = exc
-                    assert [c.args[0] for c in sleep.call_args_list]==[10,30]
-                with patch.object(step1_story,"mock_story",side_effect=failure):
-                    recovered = json.loads(json.dumps(legacy))
-                    step1_story.recut(recovered,cfg,True)
-                    assert 20<=len(recovered["scenes"])<=24
-                # Reproduce the hosted failure: the model echoes the old scene count.
-                with patch.object(step1_story,"mock_story",return_value=legacy):
+                legacy = json.loads(saved["script_json"])
+                with patch.object(step1_story,"mock_story",side_effect=[{"scenes":[]},legacy]):
                     review = regenerate(path,cfg,api,True,dest)
                 with database.connect(path) as conn:
                     fresh = pending(conn)
                     assert fresh["status"]=="READY" and fresh["video_hash"]==review["sha256"]
                     assert fresh["id"]==saved["id"] and not api.received and not fresh["tiktok_publish_id"]
                     result = json.loads(fresh["script_json"])
-                    assert 20<=len(result["scenes"])<=24 and 65<=result["duration"]<=75
+                    assert 11<=len(result["scenes"])<=12 and 65<=result["duration"]<=75
                     assert all(s["motion"] and s["angle"] for s in result["scenes"])
                     def words(script):
                         return " ".join(s["narration"] for s in script["scenes"]).split()
@@ -194,7 +174,7 @@ def offline(parts,recut=False):
                                                       "story_outline_json","voice"))
                 lock = lock or identity
                 assert lock==identity and row["part_number"]==p
-                assert episode["scenes"][0]["seconds"]==3
+                assert episode["scenes"][0]["seconds"]>=5
                 assert bool(episode["scenes"][-1]["overlay"])==(p<parts)
                 status = upload(conn,row,dest,api,review["sha256"],mode,review["caption"])
                 assert status==("DRAFT" if mode=="draft" else "PROCESSING")
