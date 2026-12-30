@@ -22,137 +22,137 @@ Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, so
 
 Record one continuous voiceover. Carry the final pose and prop positions into the next cut. Use original instrumental music beneath speech.
 
-### 01 · 00–05s · 5s · Close-up
+### 01 · 00–05s · 5s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Clara lifts the worn brown book. Its gilded edges catch the light as her hands stop. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Slide along the brown spine as Clara lifts the book. The gilded page edges flash amber, then stop. Mouths closed.
 
 **Voice** · [NARRATOR] Something rattled inside the cover of Mom’s recipe book.
 
 **Sound** · Leather creak, a single low piano note
 
-### 02 · 05–09s · 4s · Medium
+### 02 · 05–09s · 4s · Extreme Close-Up
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara tilts the book twice, then turns her head sharply toward its spine. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Extreme Close-Up. Frame eyes and brows only. Crop above the nose tip, excluding hands and mouth. Hold on Clara’s hazel eyes. At the second rattle her gaze snaps down toward the spine. Mouths closed.
 
 **Voice** · [NARRATOR] I hadn’t opened it since her funeral.
 
 **Sound** · Two muffled ticks, cut the piano
 
-### 03 · 09–14s · 5s · Wide
+### 03 · 09–14s · 5s · Back-Three-Quarter
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Wide shot. Track past the bolted door to Clara lifting a cloth off the dough at the counter. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Back-Three-Quarter. Track behind one shoulder, waist up. Keep the jaw turned away and feet below frame. Glide behind Clara from the bolted door to the counter. Her bun sways as she walks toward the covered dough. Mouths closed.
 
 **Voice** · [NARRATOR] The bakery was locked. My dough needed another hour.
 
 **Sound** · Clock ticks, cloth rustle, warm felt piano
 
-### 04 · 14–18s · 4s · Medium
+### 04 · 14–18s · 4s · Extreme Close-Up
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara twists open the cinnamon jar and breathes in, eyelids drifting shut. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Extreme Close-Up. Frame eyes and brows only. Crop above the nose tip, excluding hands and mouth. Clara’s eyelids drift shut as she inhales the cinnamon. Amber specks float past her lashes. Mouths closed.
 
 **Voice** · [NARRATOR] I wanted to get her Sunday rolls right.
 
 **Sound** · Lid pop, soft inhale, piano returns
 
-### 05 · 18–22s · 4s · Close-up
+### 05 · 18–22s · 4s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Clara smiles faintly as she lifts a spiral roll from the rack toward her face. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Follow the spiral of icing as Clara lifts one roll. The empty rack falls out of focus behind it. Mouths closed.
 
 **Voice** · [NARRATOR] Mom’s always melted on your tongue.
 
 **Sound** · Rack chime, two tender notes
 
-### 06 · 22–26s · 4s · Medium
+### 06 · 22–26s · 4s · Over-the-Shoulder (OTS)
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara pulls the warm roll in two. Her smile fades as the centre breaks away. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Over-the-Shoulder (OTS). Keep the near shoulder soft in the foreground. Keep lips, hands and feet outside the frame. Look past Clara’s shoulder at the roll above the apron. Its halves come apart from opposite edges of the frame, exposing a dry seam. Mouths closed.
 
 **Voice** · [NARRATOR] Mine smelled exactly the way hers did.
 
 **Sound** · Dry crust crack, muted strings
 
-### 07 · 26–30s · 4s · Close-up
+### 07 · 26–30s · 4s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Follow golden crumbs spilling through Clara’s fingers onto the open apron. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Follow crumbs falling from the broken seam onto the yellow apron. Hold on the last bouncing crumb. Mouths closed.
 
 **Voice** · [NARRATOR] But the middles fell apart in my hands.
 
 **Sound** · Tiny taps, let the last note decay
 
-### 08 · 30–34s · 4s · Close-up
+### 08 · 30–34s · 4s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Clara turns a thin page. Raking light reveals a translucent butter crescent beside the recipe. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Skim the paper as a page turns. Raking light catches a translucent butter crescent beside the recipe. Mouths closed.
 
 **Voice** · [NARRATOR] A crescent of butter marked her favourite recipe.
 
 **Sound** · Page flutter, high glassy piano
 
-### 09 · 34–38s · 4s · Medium
+### 09 · 34–38s · 4s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara slowly matches the pad of her thumb to the old crescent stain. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Hold overhead on the stain. Only the edge of Clara’s thumb enters and settles into the crescent. Mouths closed.
 
 **Voice** · [NARRATOR] My thumb fit perfectly inside the little stain.
 
 **Sound** · Sleeve brush, sustained warm chord
 
-### 10 · 38–43s · 5s · Close-up
+### 10 · 38–43s · 5s · Extreme Close-Up
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Clara blinks back a tear, leaning into the lamplight as her hand slides across the page. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Extreme Close-Up. Frame eyes and brows only. Crop above the nose tip, excluding hands and mouth. Push toward the pendant reflected in Clara’s eyes. She blinks back a tear that catches the amber light. Mouths closed.
 
 **Voice** · [NARRATOR] For a moment, I could feel her guiding my hand.
 
 **Sound** · Quiet breath, soft cello swell
 
-### 11 · 43–47s · 4s · Medium
+### 11 · 43–47s · 4s · Over-the-Shoulder (OTS)
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara tips the book toward her ear. The back cover shifts and she straightens. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Over-the-Shoulder (OTS). Keep the near shoulder soft in the foreground. Keep lips, hands and feet outside the frame. From behind Clara’s right ear, focus on the book’s spine as it tilts toward her. The loose cover shifts. Mouths closed.
 
 **Voice** · [NARRATOR] Then I heard it again, under the leather.
 
 **Sound** · Repeat the opening ticks, drop strings
 
-### 12 · 47–51s · 4s · Wide
+### 12 · 47–51s · 4s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Wide shot. Clara gathers the yellow apron beneath the book and gives the cover one gentle shake. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Lock onto the gilt corner suspended over the yellow apron. One gentle shake sends a ripple down the binding. Mouths closed.
 
 **Voice** · [NARRATOR] I shook the book, expecting a loose coin.
 
 **Sound** · Binding knock, short pizzicato pulse
 
-### 13 · 51–56s · 5s · Close-up
+### 13 · 51–56s · 5s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Flour drifts down in amber light. Clara brushes it aside and catches a loose cloth corner. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Follow drifting flour down to a loose cloth corner. The corner curls up as the dust clears. Mouths closed.
 
 **Voice** · [NARRATOR] Only flour fell, but my nail caught the lining.
 
 **Sound** · Powder puff, piano pauses
 
-### 14 · 56–61s · 5s · Medium
+### 14 · 56–61s · 5s · Wide Atmospheric Silhouette / Low Angle
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara eases back the lining, exposing a shallow pocket along the back board. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Wide Atmospheric Silhouette / Low Angle. Look up into rim light. Mask lower bodies with foreground scenery and keep faces in shadow. From counter height, frame Clara against the indigo window. The raised lining casts a long shadow as a hidden pocket emerges above the book’s rim. Mouths closed.
 
 **Voice** · [NARRATOR] I peeled it back and found a tiny pocket.
 
 **Sound** · Fabric peeling, low rising strings
 
-### 15 · 61–66s · 5s · Close-up
+### 15 · 61–66s · 5s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Rack focus from blue stitches on the pocket to the identical seam on Clara’s apron. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Rack focus from blue stitches on the pocket to the identical seam on Clara’s apron. Mouths closed.
 
 **Voice** · [NARRATOR] I knew those blue stitches. Mom had sewn my apron.
 
 **Sound** · Thread tug, delicate bell
 
-### 16 · 66–71s · 5s · Medium
+### 16 · 66–71s · 5s · Insert / Cutaway Macro
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Medium shot. Clara draws out a sealed cream envelope with trembling fingers, addressed side toward her. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Insert / Cutaway Macro. Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object. Track the sealed cream envelope sliding free. Its corner trembles, with the addressed side turned away. Mouths closed.
 
 **Voice** · [NARRATOR] My hands shook as I pulled out a sealed envelope.
 
 **Sound** · Paper slide, music falls away
 
-### 17 · 71–76s · 5s · Close-up
+### 17 · 71–76s · 5s · Extreme Close-Up
 
-**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Close-up shot. Push in on Clara’s widening eyes. Her thumb stops beneath the flap. Cut before it opens. Mouths closed.
+**Muse** · Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, soft bounced light, tactile materials, gentle depth of field, no watermark or captions. Bakery reference. Cast: Clara. Extreme Close-Up. Frame eyes and brows only. Crop above the nose tip, excluding hands and mouth. Push in as Clara’s hazel eyes widen in recognition. Hold on the wet lashes. Cut before the envelope opens. Mouths closed.
 
 **Voice** · [NARRATOR] That was my name. And that was Mom’s handwriting.
 

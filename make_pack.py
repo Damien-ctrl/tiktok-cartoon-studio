@@ -16,44 +16,73 @@ import database as db
 
 STYLE = ("Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, "
          "soft bounced light, tactile materials, gentle depth of field, no watermark or captions.")
-FRAMES = ("Wide", "Medium", "Close-up")
+ANGLES = {
+    "reaction": ("Extreme Close-Up", "Frame eyes and brows only. Crop above the nose tip, excluding hands and mouth."),
+    "dialogue": ("Over-the-Shoulder (OTS)", "Keep the near shoulder soft in the foreground. Keep lips, hands and feet outside the frame."),
+    "travel": ("Back-Three-Quarter", "Track behind one shoulder, waist up. Keep the jaw turned away and feet below frame."),
+    "prop": ("Insert / Cutaway Macro", "Isolate the object in shallow focus. Crop out faces and wrists. Hide the grip behind the object."),
+    "reveal": ("Wide Atmospheric Silhouette / Low Angle", "Look up into rim light. Mask lower bodies with foreground scenery and keep faces in shadow."),
+}
+
+
+def direct(s):
+    action = s["action"].casefold()
+    if re.search(r"\b(pick(?:s|ing)? up|pass(?:es|ing)?|hand(?:s|ing)? over|grab(?:s|bing)?|receiv(?:es|ing)|giv(?:es|ing)|draws? out)\b",action):
+        return "prop"
+    if s["speaker"]!="NARRATOR":
+        return "dialogue"
+    if re.search(r"\b(tears?|weeps?|cries|blinks?|sobs?|eyes widen)\b",action):
+        return "reaction"
+    if re.search(r"\b(walks?|walking|runs?|running|strides?|steps? forward)\b",action):
+        return "travel"
+    if re.search(r"\b(reveals?|unveils?|emerges?)\b",action):
+        return "reveal"
+    return s["camera"]
+
+
+def frame_shots(p):
+    for shot in p["shots"]:
+        shot["camera"] = direct(shot)
+        if shot["camera"] not in ANGLES:
+            raise ValueError("Missing action-specific framing")
+    return p
 
 
 def clara(series):
     shots = [
-        (2, "Clara lifts the worn brown book. Its gilded edges catch the light as her hands stop.",
+        ("prop", "Slide along the brown spine as Clara lifts the book. The gilded page edges flash amber, then stop.",
          "Leather creak, a single low piano note"),
-        (1, "Clara tilts the book twice, then turns her head sharply toward its spine.",
+        ("reaction", "Hold on Clara’s hazel eyes. At the second rattle her gaze snaps down toward the spine.",
          "Two muffled ticks, cut the piano"),
-        (0, "Track past the bolted door to Clara lifting a cloth off the dough at the counter.",
+        ("travel", "Glide behind Clara from the bolted door to the counter. Her bun sways as she walks toward the covered dough.",
          "Clock ticks, cloth rustle, warm felt piano"),
-        (1, "Clara twists open the cinnamon jar and breathes in, eyelids drifting shut.",
+        ("reaction", "Clara’s eyelids drift shut as she inhales the cinnamon. Amber specks float past her lashes.",
          "Lid pop, soft inhale, piano returns"),
-        (2, "Clara smiles faintly as she lifts a spiral roll from the rack toward her face.",
+        ("prop", "Follow the spiral of icing as Clara lifts one roll. The empty rack falls out of focus behind it.",
          "Rack chime, two tender notes"),
-        (1, "Clara pulls the warm roll in two. Her smile fades as the centre breaks away.",
+        ("dialogue", "Look past Clara’s shoulder at the roll above the apron. Its halves come apart from opposite edges of the frame, exposing a dry seam.",
          "Dry crust crack, muted strings"),
-        (2, "Follow golden crumbs spilling through Clara’s fingers onto the open apron.",
+        ("prop", "Follow crumbs falling from the broken seam onto the yellow apron. Hold on the last bouncing crumb.",
          "Tiny taps, let the last note decay"),
-        (2, "Clara turns a thin page. Raking light reveals a translucent butter crescent beside the recipe.",
+        ("prop", "Skim the paper as a page turns. Raking light catches a translucent butter crescent beside the recipe.",
          "Page flutter, high glassy piano"),
-        (1, "Clara slowly matches the pad of her thumb to the old crescent stain.",
+        ("prop", "Hold overhead on the stain. Only the edge of Clara’s thumb enters and settles into the crescent.",
          "Sleeve brush, sustained warm chord"),
-        (2, "Clara blinks back a tear, leaning into the lamplight as her hand slides across the page.",
+        ("reaction", "Push toward the pendant reflected in Clara’s eyes. She blinks back a tear that catches the amber light.",
          "Quiet breath, soft cello swell"),
-        (1, "Clara tips the book toward her ear. The back cover shifts and she straightens.",
+        ("dialogue", "From behind Clara’s right ear, focus on the book’s spine as it tilts toward her. The loose cover shifts.",
          "Repeat the opening ticks, drop strings"),
-        (0, "Clara gathers the yellow apron beneath the book and gives the cover one gentle shake.",
+        ("prop", "Lock onto the gilt corner suspended over the yellow apron. One gentle shake sends a ripple down the binding.",
          "Binding knock, short pizzicato pulse"),
-        (2, "Flour drifts down in amber light. Clara brushes it aside and catches a loose cloth corner.",
+        ("prop", "Follow drifting flour down to a loose cloth corner. The corner curls up as the dust clears.",
          "Powder puff, piano pauses"),
-        (1, "Clara eases back the lining, exposing a shallow pocket along the back board.",
+        ("reveal", "From counter height, frame Clara against the indigo window. The raised lining casts a long shadow as a hidden pocket emerges above the book’s rim.",
          "Fabric peeling, low rising strings"),
-        (2, "Rack focus from blue stitches on the pocket to the identical seam on Clara’s apron.",
+        ("prop", "Rack focus from blue stitches on the pocket to the identical seam on Clara’s apron.",
          "Thread tug, delicate bell"),
-        (1, "Clara draws out a sealed cream envelope with trembling fingers, addressed side toward her.",
+        ("prop", "Track the sealed cream envelope sliding free. Its corner trembles, with the addressed side turned away.",
          "Paper slide, music falls away"),
-        (2, "Push in on Clara’s widening eyes. Her thumb stops beneath the flap. Cut before it opens.",
+        ("reaction", "Push in as Clara’s hazel eyes widen in recognition. Hold on the wet lashes. Cut before the envelope opens.",
          "Caught breath, unresolved piano chord"),
     ]
     lines = [
@@ -80,7 +109,7 @@ def clara(series):
         sets={"Bakery":"Midnight after closing. Walnut worktop across foreground, copper pendant left, "
               "rainy indigo window behind, oven glowing right. Cinnamon rack, covered dough and jar. "
               "Quiet grief turning to curiosity. Keep the same layout and amber lighting."},
-        shots=[dict(seconds=5 if len(line.split())>=9 else 4, camera=FRAMES[c], action=action,
+        shots=[dict(seconds=5 if len(line.split())>=9 else 4, camera=c, action=action,
                     speaker="NARRATOR", line=line, sound=sound, location="Bakery", actors=["Clara"])
                for (c,action,sound),line in zip(shots,lines,strict=True)],
         caption="I thought Mom left me a recipe. Then I heard something inside the cover. Would you open it?",
@@ -99,7 +128,7 @@ def validate(p):
     if not 1<=len(p["cast"])<=3 or not 14<=len(p["shots"])<=18:
         raise ValueError("Invalid cast or shot count")
     for s in p["shots"]:
-        if (s["seconds"] not in (4,5) or s["camera"] not in FRAMES or
+        if (s["seconds"] not in (4,5) or s["camera"] not in ANGLES or
             s["location"] not in p["sets"] or not isinstance(s["actors"],list) or
             not set(s["actors"])<=p["cast"].keys() or
             s["speaker"] not in ["NARRATOR",*s["actors"]] or
@@ -137,9 +166,10 @@ def markdown(p,series,part,eid):
         who = s["speaker"]
         tag = "[NARRATOR]" if who=="NARRATOR" else f"[CHARACTER] {who}:"
         mouth = "Mouths closed." if who=="NARRATOR" else f"Only {who} speaks. Close lips on pauses."
-        lines.extend([f"### {i:02} · {t:02}–{t+d:02}s · {d}s · {s['camera']}", "",
+        angle,crop = ANGLES[s["camera"]]
+        lines.extend([f"### {i:02} · {t:02}–{t+d:02}s · {d}s · {angle}", "",
                       f"**Muse** · {STYLE} {s['location']} reference. Cast: {', '.join(s['actors']) or 'none'}. "
-                      f"{s['camera']} shot. {s['action']} {mouth}", "", f"**Voice** · {tag} {s['line']}", "",
+                      f"{angle}. {crop} {s['action']} {mouth}", "", f"**Voice** · {tag} {s['line']}", "",
                       f"**Sound** · {s['sound']}", ""])
         t += d
     if part<total:
@@ -161,7 +191,11 @@ shots:[{seconds,camera,location,actors:[names],action,speaker,line,sound}]}.
 Use supplied total_parts and part_number. Preserve saved story, outline and existing cast descriptions verbatim.
 Never recycle other series' characters, premise or episode titles. Keep 1-3 original named characters,
 describe age, species, outfit, colors, hair/fur, light. Describe location geometry, palette, mood and lighting.
-Write 16 shots of 5 seconds each. Camera Wide, Medium or Close-up. Location is a sets key.
+Write 16 shots of 5 seconds each. Location is a sets key. One visual beat per shot.
+Use these camera codes: reaction for eyes and tears, dialogue for over-the-shoulder speech,
+travel for walking seen from behind at waist height, prop for macro inserts of pickups,
+handoffs or details, reveal for low-angle atmospheric silhouettes. Describe only visible
+motion within this crop. Never show full bodies or lips. Separate dialogue from prop handling.
 Describe explicit physical action, expression and camera motion. Speaker NARRATOR unless spoken aloud,
 then exact visible cast name. Give 8-11 flowing words per line. Sound includes foley and music mood.
 Start with a hook, end unfinished parts on a cliffhanger and final parts on a heartwarming moral twist.
@@ -200,6 +234,7 @@ def generate(path,folder,provider=gemini):
             p = provider(dict(series=series,part_number=part,total_parts=total,previous=prior,
                               original=json.loads(pending["script_json"]) if pending else None,
                               exclude=history,used_titles=titles))
+        frame_shots(p)
         validate(p)
         if any(p["cast"].get(k)!=v for old in prior for k,v in old["cast"].items()):
             raise ValueError("Changed cast reference")
@@ -247,7 +282,41 @@ def generate(path,folder,provider=gemini):
         return text
 
 
+def reframe_first(path,folder):
+    """Apply the authored camera pass only to the existing Clara premiere."""
+    with db.connect(path) as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("""SELECT s.*,m.pack_json,m.filename FROM muse_packs m
+            JOIN episodes e ON m.episode_id=e.id JOIN series s ON s.series_id=e.series_id
+            WHERE e.id=1 AND e.part_number=1 AND e.title='The Hidden Page' AND e.status='PACKED'""").fetchone()
+        if not row or not row["character_sheet"].startswith("Clara,"):
+            raise ValueError("No packed Clara premiere")
+        p = json.loads(row["pack_json"])
+        for old,new in zip(p["shots"],clara(row)["shots"],strict=True):
+            if old["line"]!=new["line"]:
+                raise ValueError("Clara script changed, refusing to overwrite")
+            old.update(camera=new["camera"],action=new["action"])
+        text = markdown(frame_shots(p),row,1,1)
+        dest = folder/row["filename"]
+        original = dest.read_bytes()
+        c.execute("UPDATE muse_packs SET pack_json=? WHERE episode_id=1",(json.dumps(p),))
+        try:
+            dest.write_text(text,encoding="utf-8",newline="\n")
+            c.commit()
+        except BaseException:
+            dest.write_bytes(original)
+            raise
+        return text
+
+
 def offline():
+    for action,voice,expected in [
+            ("She blinks back tears","NARRATOR","reaction"),
+            ("She answers quietly","Clara","dialogue"),
+            ("He walks away","NARRATOR","travel"),
+            ("She passes the lantern","NARRATOR","prop"),
+            ("The castle emerges","NARRATOR","reveal")]:
+        assert direct(dict(action=action,speaker=voice,camera="invalid"))==expected
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for total in (1,3):
@@ -280,12 +349,17 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run",action="store_true")
     parser.add_argument("--mock",action="store_true")
-    parser.add_argument("--show",type=int,metavar="ID",help="Print a saved pack without advancing")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--show",type=int,metavar="ID",help="Print a saved pack without advancing")
+    mode.add_argument("--reframe-first",action="store_true",help="Update Clara’s camera pass in place")
     args = parser.parse_args()
     if args.mock!=args.dry_run:
         parser.error("Use --dry-run --mock together")
     if args.mock:
         offline()
+    elif args.reframe_first:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(reframe_first(config.DB,config.ROOT/"packs"),end="")
     elif args.show is not None:
         sys.stdout.reconfigure(encoding="utf-8")
         matches = list((config.ROOT/"packs").glob(f"episode_{args.show}_*.md"))
