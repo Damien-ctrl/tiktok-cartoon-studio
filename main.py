@@ -167,6 +167,11 @@ def offline(parts,recut=False):
                         failure = exc
                     assert [c.args[0] for c in sleep.call_args_list]==[10,30]
                 with patch.object(step1_story,"mock_story",side_effect=failure):
+                    recovered = json.loads(json.dumps(legacy))
+                    step1_story.recut(recovered,cfg,True)
+                    assert 20<=len(recovered["scenes"])<=24
+                # Reproduce the hosted failure: the model echoes the old scene count.
+                with patch.object(step1_story,"mock_story",return_value=legacy):
                     review = regenerate(path,cfg,api,True,dest)
                 with database.connect(path) as conn:
                     fresh = pending(conn)

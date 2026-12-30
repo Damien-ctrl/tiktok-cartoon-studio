@@ -189,7 +189,17 @@ def recut(e,cfg,mock):
     context = dict(original_episode=e,total_parts=n,part_number=p,seconds=times,
                    angles=[ANGLES[i%4] for i in range(len(times))])
     try:
-        shots = (mock_story(n,p,times) if mock else request_story(cfg,context))["scenes"]
+        response = mock_story(n,p,times) if mock else request_story(cfg,context)
+        shots = response.get("scenes") if isinstance(response,dict) else None
+        if not isinstance(shots,list) or len(shots)!=len(times):
+            count = len(shots) if isinstance(shots,list) else 0
+            print(f"Expected {len(times)} shots, received {count}. Recutting saved narration locally.",flush=True)
+            shots,times = local_recut(e["scenes"])
+        elif any(not isinstance(s,dict) or any(
+                not isinstance(s.get(k),str) or not s[k].strip()
+                for k in ("motion","visual","narration")) for s in shots):
+            print("Incomplete shot data. Recutting saved narration locally.",flush=True)
+            shots,times = local_recut(e["scenes"])
     except StoryUnavailable:
         print("Gemini busy, recutting the saved narration locally",flush=True)
         shots,times = local_recut(e["scenes"])
