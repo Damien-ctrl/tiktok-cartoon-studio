@@ -5,7 +5,7 @@ import math
 import subprocess
 import wave
 from pathlib import Path
-from step2_media import HEADER, stamp
+from step2_media import HEADER, stamp, HANDLE
 
 FPS = 30
 OUTPUT = Path("output/final_tiktok.mp4")
@@ -79,7 +79,9 @@ def render(folder, dest=OUTPUT):
         duration = float(probe(sound)["format"]["duration"])
         # Conform each voice track to a frame boundary before assigning camera time.
         # Keep breathing space on short lines and speed up only genuine overruns.
-        count = s["seconds"]*FPS
+        count = round(s["seconds"]*FPS)
+        if s["clip_frames"]!=count+(HANDLE if i<len(e["scenes"])-1 else 0):
+            raise ValueError("Incorrect overlap handle")
         tempo = max(1.,duration/s["seconds"],s["last_word_end_ticks"]/10_000_000/s["seconds"])
         if tempo>1.3:
             raise ValueError("Narration too long for the planned scene")
@@ -91,17 +93,18 @@ def render(folder, dest=OUTPUT):
             subs.append(event(start+round(group[0][0]/tempo),start+round(group[-1][1]/tempo),
                               " ".join(w[2] for w in group).upper(),
                               color="00E6FF" if j%2 else "FFFFFF"))
-        args += ["-threads","1","-i",s["image"],"-i",s["voiceover"]]
-        u = f"(0.5-0.5*cos(PI*on/{count-1}))"
-        zoom,x = [(f"1+0.09*{u}","0.5"),(f"1.10-0.10*{u}","0.5"),
-                  ("1.12",u),("1.12","1-"+u)][i%4]
+        args += ["-threads","1","-i",s["clip"],"-i",s["voiceover"]]
         graph += [
-            f"[{2*i}:v]scale=2160:3840:flags=bicubic,format=yuv444p,"
-            f"zoompan=z='{zoom}':x='(iw-iw/zoom)*({x})':y='(ih-ih/zoom)/2':"
-            f"d={count}:s=1080x1920:fps=30,setsar=1,format=yuv420p[v{i}]",
+            f"[{2*i}:v]fps=30,setsar=1,format=yuv444p,settb=1/30,setpts=N[v{i}]",
             f"[{2*i+1}:a]aresample=48000,aformat=channel_layouts=stereo,{stretch}apad,"
             f"atrim=end_sample={count*1600},asetpts=N/SR/TB[a{i}]"]
-        streams.append(f"[v{i}][a{i}]")
+        if i:
+            transition = ("fade","slideleft","dissolve","fade")[i%4]
+            graph.append(f"[cut{i-1}][v{i}]xfade=transition={transition}:duration=0.2:"
+                         f"offset={(frames-count)/FPS:.6f}[cut{i}]")
+        else:
+            graph.append("[v0]null[cut0]")
+        streams.append(f"[a{i}]")
     n = len(streams)
     length = frames/FPS
     ticks = round(length*10_000_000)
@@ -113,7 +116,8 @@ def render(folder, dest=OUTPUT):
     (folder/"pop.ass").write_text("".join(subs),encoding="utf-8-sig")
     piano(folder/"bed.wav")
     args += ["-stream_loop","-1","-i","bed.wav"]
-    graph.append("".join(streams)+f"concat=n={n}:v=1:a=1[cut][voice]")
+    graph.append("".join(streams)+f"concat=n={n}:v=0:a=1[voice]")
+    graph.append(f"[cut{n-1}]trim=end_frame={frames},scale=1080:1920,format=yuv420p[cut]")
     layers = ""
     if total>1:
         layers += "drawbox=x=316:y=163:w=448:h=114:c=black@0.72:t=fill,"
@@ -130,6 +134,8 @@ def render(folder, dest=OUTPUT):
                          "-c:a","aac","-b:a","160k","-movflags","+faststart",str(tmp)],
                    cwd=folder,check=True)
     seconds = verify(tmp)
+    if abs(seconds-length)>.02:
+        raise ValueError(f"Expected {length}s, got {seconds}s")
     tmp.replace(dest)
     print(f"ffprobe PASS 1080x1920 H.264 AAC 30fps {seconds:.3f}s",flush=True)
     return dest

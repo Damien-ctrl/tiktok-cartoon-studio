@@ -57,7 +57,7 @@ def media_present(folder):
         return manifest["status"]=="MEDIA_READY" and bool(manifest["scenes"]) and all(
             item.is_file() and item.stat().st_size>0
             for scene in manifest["scenes"]
-            for item in (folder/scene["image"],folder/scene["voiceover"],
+            for item in (folder/scene["clip"],folder/scene["image"],folder/scene["voiceover"],
                          (folder/scene["voiceover"]).with_suffix(".words.json")))
     except (OSError,ValueError,KeyError,TypeError):
         return False

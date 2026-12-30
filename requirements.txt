@@ -3,3 +3,4 @@ edge-tts>=7.2.3,<8
 Pillow>=10
 python-dotenv>=1,<2
 requests>=2.32,<3
+gradio_client>=1.13,<3

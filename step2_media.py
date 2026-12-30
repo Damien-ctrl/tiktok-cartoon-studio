@@ -3,12 +3,18 @@ import asyncio
 import html
 import io
 import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
 import time
 import wave
 from pathlib import Path
 from urllib.parse import quote
 
-from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 
 import database
 from config import VOICES
@@ -17,6 +23,98 @@ from step1_story import cli
 SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
+FPS = 30
+HANDLE = 6
+SPACE_TIMEOUT = 45
+
+
+def request_clip(scene,image,work):
+    """The parent enforces one deadline across queue, generation and download."""
+    shutil.copyfile(image,work/"key.png")
+    spec = dict(prompt=scene.get("angle","")+". "+scene.get("motion",scene["visual"]),
+                seconds=scene["seconds"]+.2,seed=scene["seed"],
+                research=os.getenv("SVD_NONCOMMERCIAL_RESEARCH")=="true")
+    env = {k:v for k,v in os.environ.items() if k.upper() in
+           {"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LOCALAPPDATA","VIRTUAL_ENV"}}
+    env.update(HOME=str(work),USERPROFILE=str(work),HF_HOME=str(work/"hf"),
+               HF_HUB_DISABLE_IMPLICIT_TOKEN="1",GRADIO_ANALYTICS_ENABLED="False")
+    try:
+        subprocess.run([sys.executable,str(Path(__file__).with_name("space_motion.py").resolve())],
+                       input=json.dumps(spec),text=True,env=env,cwd=work,check=True,
+                       timeout=SPACE_TIMEOUT,capture_output=True)
+        src = work/"response.mp4"
+        # Reject empty, truncated or visually frozen returns.
+        raw = subprocess.check_output(["ffmpeg","-v","error","-protocol_whitelist","file",
+            "-i",str(src),"-vf","fps=3,scale=32:32,format=gray","-frames:v","12",
+            "-f","rawvideo","-"],timeout=8)
+        if len(raw)<4096 or not any(sum(abs(a-b) for a,b in zip(raw[:1024],raw[i:i+1024]))>2048
+                                     for i in range(1024,len(raw),1024)):
+            return None
+        return src
+    except (subprocess.SubprocessError,OSError):
+        return None
+
+
+def particles(work,scene):
+    rng = random.Random(scene["seed"]+scene["number"])
+    rain = "rain" in scene.get("motion","").lower().split()
+    for plane in (0,1):
+        im = Image.new("RGBA",(720,1280))
+        draw = ImageDraw.Draw(im)
+        for _ in range(160 if plane==0 else 48):
+            x,y = rng.randrange(720),rng.randrange(1280)
+            r = rng.randint(1,3) if not plane else rng.randint(4,11)
+            a = rng.randint(65,155) if not plane else rng.randint(45,105)
+            if rain:
+                draw.line((x,y,x-5,y+12+3*r),(189,224,255,a),width=plane+1)
+            else:
+                draw.ellipse((x-r,y-r,x+r,y+r),fill=(255,220,149,a))
+        im.filter(ImageFilter.GaussianBlur(0.55+plane*2)).save(work/f"plane{plane}.png")
+    return rain
+
+
+def motion_clip(scene,folder,mock,last):
+    image = folder/scene["image"]
+    dest = image.with_suffix(".mp4")
+    frames = round(scene["seconds"]*FPS)+(0 if last else HANDLE)
+    scene.update(clip=dest.name,clip_frames=frames)
+    size = "360x640" if mock else "1080x1920"
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        work = Path(tmp)
+        src = None if mock or scene["source"]!="classic" else request_clip(scene,image,work)
+        def encode(inputs,graph):
+            subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-filter_complex_threads","2",
+                *inputs,"-filter_complex",graph,"-map","[out]","-an","-frames:v",str(frames),
+                "-c:v","libx264","-threads","2","-preset","ultrafast" if mock else "veryfast",
+                "-crf","17","-pix_fmt","yuv420p",str(work/"clip.mp4")],check=True,timeout=100)
+            (work/"clip.mp4").replace(dest)
+        if src:
+            try:
+                seconds = float(subprocess.check_output(["ffprobe","-v","error","-protocol_whitelist","file",
+                    "-show_entries","format=duration","-of","csv=p=0",str(src)],timeout=6))
+                if not .5<=seconds<=20:
+                    raise ValueError("Invalid motion duration")
+                encode(["-protocol_whitelist","file","-i",str(src)],
+                       f"[0:v]setpts=(PTS-STARTPTS)*{frames/FPS/seconds:.9f},fps=30,"
+                       "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                       "setsar=1,tpad=stop_mode=clone:stop_duration=0.4[out]")
+                scene["motion_source"] = (work/"provider").read_text()
+                return
+            except (ValueError,OSError,subprocess.SubprocessError):
+                pass
+        rain = particles(work,scene)
+        u = f"(0.5-0.5*cos(PI*on/{frames-1}))"
+        zoom,x,y = [(f"1+0.16*{u}","0.5","0.36"),("1.14",u,"0.45"),
+                    (f"1.16-0.15*{u}","0.55","0.5"),("1.15","0.5","1-"+u)][(scene["number"]-1)%4]
+        far,near = ("-H*0.55+80*t","-H*0.75+175*t") if rain else ("-H*0.18-10*t","-H*0.22-36*t")
+        w,h = map(int,size.split("x"))
+        graph = (f"[0:v]format=yuv444p,zoompan=z='{zoom}':x='(iw-iw/zoom)*({x})':"
+                 f"y='(ih-ih/zoom)*({y})':d={frames}:s={size}:fps=30,setsar=1[cam];"
+                 f"[1:v]scale={w*2}:{h*2}[far];[2:v]scale={w*2}:{h*2}[near];"
+                 f"[cam][far]overlay=x='-W*0.40+11*t':y='{far}'[mid];"
+                 f"[mid][near]overlay=x='-W*0.28-33*t':y='{near}'[out]")
+        encode(["-i",str(image),"-i",str(work/"plane0.png"),"-i",str(work/"plane1.png")],graph)
+        scene["motion_source"] = "local-parallax"
 
 
 def placeholder(scene, dest):
@@ -139,11 +237,11 @@ async def narrate(scene,voice,base,mock):
     text = scene["narration"]
     if mock:
         tokens = text.split()
-        dt = scene["seconds"]*10_000_000//len(tokens)
+        dt = round(scene["seconds"]*10_000_000)//len(tokens)
         words = [(i*dt,(i+1)*dt,w) for i,w in enumerate(tokens)]
         with wave.open(str(audio),"wb") as wav:
             wav.setparams((1,2,16000,0,"NONE","NONE"))
-            wav.writeframes(bytes(scene["seconds"]*32000))
+            wav.writeframes(bytes(round(scene["seconds"]*32000)))
     else:
         rate = "+14%" if len(text.split())>2.6*scene["seconds"] else "-3%"
         data,words = await edge_audio(text,voice,rate)
@@ -191,6 +289,9 @@ async def build(e,folder,cfg,mock):
         # The editor can fit a modest overrun while preserving word sync.
         review |= scene["last_word_end_ticks"] > scene["seconds"]*12_500_000 or source=="fallback"
         scene.update(image=image.name,source=source,speech_overrun=over)
+        if source in ("classic","mock"):
+            await asyncio.to_thread(motion_clip,scene,folder,mock,scene is e["scenes"][-1])
+            print(f'Shot {scene["number"]}: {scene["motion_source"]}',flush=True)
         if mock:
             with Image.open(image) as im:
                 assert im.size==SIZE
@@ -265,7 +366,8 @@ async def check_word_stream(folder):
         simulate.calls += 1
         return b"fixture",words
     simulate.calls = 0
-    with patch(__name__+".edge_audio",side_effect=simulate), patch(__name__+".frame",return_value="classic"):
+    with patch(__name__+".edge_audio",side_effect=simulate), patch(__name__+".frame",return_value="classic"), \
+            patch(__name__+".motion_clip",side_effect=lambda scene,*_: scene.update(motion_source="mock")):
         await build(test,folder/"failover",{},False)
     assert test["voice"]==VOICES[1] and all(VOICES[1] in s["voiceover"] for s in test["scenes"])
     print("PASS whole-episode voice recovery")

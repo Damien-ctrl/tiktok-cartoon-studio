@@ -5,6 +5,24 @@ Install the Python packages with `python -m pip install -r requirements.txt`.
 The editor synthesizes its own piano loop offline. There are no downloaded recordings.
 The -18 dB setting is gain on the bed, not measured relative loudness.
 
+## Motion
+
+New episodes use 20–24 shots over 65–75 seconds. Classic keyframes are enlarged
+locally from 576×1024 to 1080×1920. Each real keyframe and its motion prompt
+can be sent to a public Hugging Face Space. Use only material suitable for
+public processing. The anonymous Gradio worker has a single 45-second budget
+per shot, including queue time and download. It tries LTX and checks for an
+image input before using AnimateDiff. Leave SVD_NONCOMMERCIAL_RESEARCH unset
+for publishing. The optional SVD demo is restricted to noncommercial research.
+
+If generation fails or returns a still, FFmpeg moves the camera and two layers
+of rain or dust. Check motion_source in the episode or the shot logs for the
+provider or local-parallax. Local effects do not animate character joints.
+Six extra frames per outgoing clip accommodate each 0.2 s xfade without
+shortening narration. Offline tests use smaller proxy clips for the final
+1080×1920 encode. Run python test_motion.py --dry-run --mock to exercise
+full-size clip conversion and timeout handling with synthetic input.
+
 ## Offline verification
 
 Run these from the project root. The offline path uses Pillow, temporary SQLite, placeholder frames,

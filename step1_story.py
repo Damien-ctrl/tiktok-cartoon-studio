@@ -15,11 +15,22 @@ STYLE = ("3D Pixar and Disney animation movie still, expressive large eyes, soft
          "volumetric lighting, vibrant warm color palette, vertical 9:16 composition, 8k render, no text")
 
 
+ANGLES = ("extreme close-up on expressive eyes", "over-the-shoulder shot",
+          "wide cinematic establishing shot", "low-angle dramatic shot")
+MOVES = ("Pipkin blinks as tears gather and turns toward the sound.",
+         "Pipkin lifts a trembling paw and brushes snow off the bell.",
+         "Pipkin runs across the bridge, coat flapping in the wind.",
+         "Pipkin crouches, then springs up as snow scatters.")
+
+
 def timing(n):
-    count = random.randint(14,18) if n == 1 else random.randint(13,16)
-    duration = random.randint(65,85) if n == 1 else random.randint(63,80)
-    base, extra = divmod(duration-3, count-1)
-    return [3] + [base + int(i < extra) for i in range(count-1)]
+    count = random.randint(20,24)
+    slots = [random.choice((2.5,3,3.5)) for _ in range(count-1)]
+    for target,step in ((65,.5),(75,-.5)):
+        while (target-3-sum(slots))*step > 0:
+            k = random.choice([i for i,t in enumerate(slots) if 2.5<=t+step<=3.5])
+            slots[k] += step
+    return [3]+slots
 
 
 def mock_story(n, p, times):
@@ -34,6 +45,7 @@ def mock_story(n, p, times):
                 caption="Who left that bell in the snow?",
                 hashtags=["#Kindness","#Animation","#Storytime","#Fox","#Hope"],
                 scenes=[dict(visual=f"Part {p}, beat {i+1}. {beats[p-1]}",
+                             motion=MOVES[i%4],
                              narration=("The bell suddenly went silent!" if i == 0 else
                                         "Then a shadow reached for the bell!" if i == len(times)-1 and p<n else
                                         "One small kindness brought everyone home." if i == len(times)-1 else
@@ -51,8 +63,12 @@ premise (short canonical one-sentence summary), character_sheet (precise invaria
 face, clothing, colors, proportions and props), title, moral_theme, caption (short
 curiosity hook, no hashtags or part labels), hashtags (array of five unique #tags),
 outline (array of one detailed plot beat per episode including ending), scenes
-(array of {visual,narration} strings). Use exactly one scene per slot, in order.
-Each visual describes staging, expression and camera. Allow about two spoken words
+(array of {visual,motion,narration} strings). Use exactly one shot per supplied slot.
+Use the matching camera angle from angles. For visual, describe the opening pose,
+place and gaze. For motion, name the character, a concrete physical action, and
+its visible consequence, such as turning to catch a falling letter as rain spatters.
+Match the direction of travel and prop placement across cuts. Avoid static poses.
+Keep narration connected across cuts. Allow about two spoken words
 per second. The first three seconds must show an immediate emotional shock in action.
 Use at most six spoken words for the hook and at most 2.4 words per second thereafter.
 Never reuse an excluded premise, even paraphrased. Respect saved canon and previous
@@ -81,6 +97,7 @@ def generate(path, cfg, parts=None, mock=False):
         history = [json.loads(x[0])["premise"] for x in conn.execute(
             "SELECT script_json FROM episodes WHERE part_number=1")]
         context = dict(total_parts=n, part_number=p, seconds=times, visual_seed=seed,
+                       angles=[ANGLES[i%4] for i in range(len(times))],
                        canon=dict(row) if row else None, previous=prior,
                        excluded_premises=[] if row else history)
         e = mock_story(n,p,times) if mock else request_story(cfg,context)
@@ -113,10 +130,11 @@ def generate(path, cfg, parts=None, mock=False):
         if len(e["scenes"]) != len(times):
             raise ValueError("Wrong scene count")
         for i,(s,d) in enumerate(zip(e["scenes"],times),1):
-            if not s["visual"].strip() or not s["narration"].strip():
+            if not s["visual"].strip() or not s["narration"].strip() or not s.get("motion","").strip():
                 raise ValueError("Empty scene")
-            s.update(number=i, seconds=d, seed=seed,
-                     prompt=f'{e["character_sheet"]}\n{s["visual"]}\n{STYLE}',
+            angle = ANGLES[(i-1)%4]
+            s.update(number=i, seconds=d, seed=seed, angle=angle,
+                     prompt=f'{e["character_sheet"]}\n{angle}. {s["visual"]} {s["motion"]}\n{STYLE}',
                      overlay="",role="hook" if i==1 else "action")
         end = e["scenes"][-1]
         end["role"] = "cliffhanger" if p<n else "moral"
@@ -154,8 +172,9 @@ def cli(media=None):
             lock = lock or identity
             assert identity == lock and e["part_number"]==p and e["total_parts"]==n
             scenes = e["scenes"]
-            assert len(scenes) in (range(14,19) if n==1 else range(13,17))
-            assert e["duration"] in (range(65,86) if n==1 else range(62,81))
+            assert 20<=len(scenes)<=24 and 65<=e["duration"]<=75
+            assert all(2.5<=s["seconds"]<=3.5 and s["motion"] and s["angle"]==ANGLES[i%4]
+                       for i,s in enumerate(scenes))
             assert scenes[0]["seconds"]==3 and scenes[0]["role"]=="hook"
             assert all(s["prompt"].startswith(e["character_sheet"]) and
                        s["prompt"].endswith(STYLE) and s["seed"]==e["visual_seed"] for s in scenes)
