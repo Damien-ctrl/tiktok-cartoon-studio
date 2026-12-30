@@ -1,0 +1,165 @@
+"""Offline: python main.py --dry-run --mock --parts 3. Live: see PIPELINE.md."""
+import argparse
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import config
+import database
+import step1_story
+import step2_media
+from step3_editor import render, verify, OUTPUT
+from step4_publish import TikTok, check, creator, digest, update, upload
+
+
+class MockTikTok:
+    def __init__(self,mode):
+        self.mode = mode
+        self.received = 0
+        self.complete = False
+
+    def post(self,route,body):
+        if route=="creator_info/query":
+            return dict(creator_username="offline",creator_nickname="Mock",
+                        privacy_level_options=["PUBLIC_TO_EVERYONE","SELF_ONLY"],
+                        max_video_post_duration_sec=90)
+        if route=="status/fetch":
+            assert self.received==self.expected
+            return {"status":"PUBLISH_COMPLETE" if self.complete else
+                    "SEND_TO_USER_INBOX" if self.mode=="draft" else "PROCESSING_UPLOAD"}
+        assert route==("inbox/video/init" if self.mode=="draft" else "video/init")
+        if self.mode!="draft":
+            assert body["post_info"]["is_aigc"]
+            assert body["post_info"]["privacy_level"]==(
+                "SELF_ONLY" if self.mode=="private" else "PUBLIC_TO_EVERYONE")
+        self.expected = body["source_info"]["video_size"]
+        return {"publish_id":"offline-"+os.urandom(8).hex(),"upload_url":"https://offline.invalid/"}
+
+    def put(self,url,block,headers):
+        assert headers["Content-Range"]==f"bytes {self.received}-{self.received+len(block)-1}/{self.expected}"
+        self.received += len(block)
+
+
+def pending(conn):
+    return conn.execute("SELECT * FROM episodes WHERE status!='PUBLISHED' ORDER BY id LIMIT 1").fetchone()
+
+
+def checkpoint():
+    if os.getenv("GITHUB_ACTIONS")=="true":
+        subprocess.run(["bash",".github/save_state.sh"],check=True)
+
+
+def prepare(path,root,cfg,api,mock,parts,dest=OUTPUT):
+    with database.connect(path) as conn:
+        row = pending(conn)
+    if row is None:
+        step1_story.generate(path,cfg,parts,mock)
+    if row is None or row["status"] in ("SCRIPTED","REVIEW"):
+        step2_media.process(path,root,cfg,mock)
+    with database.connect(path) as conn:
+        row = pending(conn)
+        if row["status"] not in ("MEDIA_READY","MOCK"):
+            raise RuntimeError("Media requires review. No automatic upload.")
+        folder = root/row["series_id"]/f'part-{row["part_number"]:02}'
+        out = render(folder,dest)
+        mode = cfg["PUBLISH_MODE"]
+        info = creator(api,mode,verify(out))
+        key = digest(out)
+        review = dict(sha256=key,mode=mode,creator=info,mock=mock,
+                      caption=json.loads(row["script_json"])["caption"],episode=row["id"])
+        out.with_name("review.json").write_text(json.dumps(review,ensure_ascii=False,indent=2),
+                                                encoding="utf-8")
+        update(conn,row["id"],"READY",video_hash=key,post_mode=mode,
+               account_id=info.get("creator_username"),artifact_run=os.getenv("GITHUB_RUN_ID"))
+        return review
+
+
+def offline(parts):
+    simulate_refresh()
+    meta = OUTPUT.with_name("review.json")
+    occupied = meta.exists() and not json.loads(meta.read_text(encoding="utf-8")).get("mock")
+    dest = Path("output/mock/final_tiktok.mp4") if occupied else OUTPUT
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp)/"test.db"
+        lock = None
+        for p in range(1,parts+1):
+            mode = ("private","draft","public","private")[p-1]
+            api = MockTikTok(mode)
+            cfg = {"PUBLISH_MODE":mode,"VOICE":config.VOICES[0]}
+            review = prepare(path,Path(tmp),cfg,api,True,parts if p==1 else 1,dest)
+            with database.connect(path) as conn:
+                row = pending(conn)
+                episode = json.loads(row["script_json"])
+                identity = tuple(episode[k] for k in ("series_id","visual_seed","character_sheet",
+                                                      "story_outline_json","voice"))
+                lock = lock or identity
+                assert lock==identity and row["part_number"]==p
+                assert episode["scenes"][0]["seconds"]==3
+                assert bool(episode["scenes"][-1]["overlay"])==(p<parts)
+                status = upload(conn,row,dest,api,review["sha256"],mode,review["caption"])
+                assert status==("DRAFT" if mode=="draft" else "PROCESSING")
+                assert conn.execute("SELECT current_part FROM series").fetchone()[0]==p-1
+                api.complete = True
+                for _ in range(2):
+                    assert check(conn,row["id"],api)=="PUBLISHED"
+                series = conn.execute("SELECT * FROM series").fetchone()
+                assert series["current_part"]==p and (series["status"]=="COMPLETED")== (p==parts)
+                print(f"MOCK {mode} {p}/{parts} {status} -> PUBLISHED {series['status']}",flush=True)
+
+
+def simulate_refresh():
+    import auth_tiktok
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as tmp, patch.object(auth_tiktok,"TOKEN",Path(tmp)/"mock.json"), \
+            patch.dict(os.environ,{"GITHUB_ACTIONS":"false"}), patch.object(auth_tiktok,"exchange") as exchange:
+        auth_tiktok.store(dict(access_token="expired",refresh_token="old",expires_at=0))
+        exchange.return_value = dict(access_token="new",refresh_token="rotated",expires_at=9999999999)
+        cfg = {}
+        assert auth_tiktok.access(cfg)=="new" and auth_tiktok.access(cfg)=="new"
+        assert exchange.call_count==1 and cfg["TIKTOK_REFRESH_TOKEN"]=="rotated"
+        print("PASS offline OAuth refresh and token rotation",flush=True)
+
+
+def live(args):
+    with database.connect(config.DB) as conn:
+        row = pending(conn)
+        if row and row["status"] in ("UPLOADING","PROCESSING","DRAFT"):
+            print(check(conn,row["id"],TikTok(config.load(generation=False))))
+            return
+        if args.approve:
+            if not row or not args.mode or not args.consent:
+                raise ValueError("Review required. See PIPELINE.md")
+            cfg = config.load(generation=False)
+            if args.mode!=cfg["PUBLISH_MODE"]:
+                raise ValueError("Selected audience differs from configured mode")
+            caption = args.caption or json.loads(row["script_json"])["caption"]
+            print(upload(conn,row,OUTPUT,TikTok(cfg),args.approve,args.mode,caption,checkpoint))
+            return
+        if row and row["status"]=="READY":
+            print("Awaiting review of run",row["artifact_run"])
+            return
+        if row and row["status"] not in ("SCRIPTED","MEDIA_READY"):
+            raise RuntimeError("Manual review required: "+row["status"])
+    cfg = config.load()
+    prepare(config.DB,config.OUTPUT,cfg,TikTok(cfg),False,args.parts)
+    print("Prepared for creator review. No upload yet.")
+
+
+if __name__=="__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mock",action="store_true")
+    ap.add_argument("--dry-run",action="store_true")
+    ap.add_argument("--parts",type=int,choices=range(1,5))
+    ap.add_argument("--approve")
+    ap.add_argument("--mode",choices=["public","private","draft"])
+    ap.add_argument("--caption")
+    ap.add_argument("--consent",action="store_true")
+    args = ap.parse_args()
+    if args.dry_run!=args.mock:
+        ap.error("Specify --dry-run --mock together")
+    if args.mock:
+        offline(args.parts or 1)
+    else:
+        live(args)

@@ -1,0 +1,97 @@
+name: TikTok cartoon studio
+on:
+  schedule:
+    - cron: '0 11,19 * * *'
+  workflow_dispatch:
+    inputs:
+      review_run:
+        description: 'Previous run ID containing the reviewed artifact (blank to prepare)'
+        type: string
+      sha256:
+        description: 'Reviewed MP4 SHA-256 from review.json'
+        type: string
+      audience:
+        description: 'Choose a permitted audience for the reviewed creator'
+        type: choice
+        options: [choose, private, public, draft]
+        default: choose
+      caption:
+        description: 'Optional edited caption. Blank keeps the reviewed caption'
+        type: string
+      consent:
+        description: 'I reviewed the account, audience and video and agree to TikTok Music Usage Confirmation for this noncommercial post'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: tiktok-cartoon-state
+  cancel-in-progress: false
+
+jobs:
+  studio:
+    if: github.ref == 'refs/heads/main' && vars.FREE_ONLY_CONFIRMED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Configure database commits
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install media tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
+          python -m pip install -r requirements.txt
+      - name: Retrieve reviewed video
+        if: inputs.review_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: cartoon-review
+          path: output
+          run-id: ${{ inputs.review_run }}
+          github-token: ${{ github.token }}
+      - name: Prepare, reconcile or submit one approved episode
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          PUBLISH_MODE: ${{ secrets.PUBLISH_MODE || 'private' }}
+          GH_TOKEN: ${{ secrets.TIKTOK_ROTATION_PAT }}
+          FREE_ONLY_CONFIRMED: ${{ vars.FREE_ONLY_CONFIRMED }}
+          RUN_ID: ${{ inputs.review_run }}
+          APPROVAL: ${{ inputs.sha256 }}
+          AUDIENCE: ${{ inputs.audience }}
+          CAPTION: ${{ inputs.caption }}
+          CONSENT: ${{ inputs.consent }}
+        run: |
+          if [[ -n "$RUN_ID" || -n "$APPROVAL" ]]; then
+            [[ "$RUN_ID" =~ ^[0-9]+$ && "$APPROVAL" =~ ^[a-f0-9]{64}$ && "$CONSENT" == true ]] || exit 2
+            python main.py --approve "$APPROVAL" --mode "$AUDIENCE" --caption "$CAPTION" --consent
+          else
+            python main.py
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.review_run == '' && hashFiles('output/review.json') != ''
+        with:
+          name: cartoon-review
+          path: |
+            output/final_tiktok.mp4
+            output/review.json
+          retention-days: 30
+      - name: Save SQLite even on failure
+        if: always()
+        run: bash .github/save_state.sh
