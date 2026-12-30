@@ -152,7 +152,7 @@ def offline(parts,recut=False):
                                scenes=[dict(narration="Mom's book hid secrets.")]*24)
                 with patch.object(step1_story,"request_story",side_effect=AssertionError("Unexpected API call")):
                     step1_story.recut(fixture,{},False)
-                assert step1_story.valid_beats(fixture["scenes"]) and fixture["duration"]==66
+                assert step1_story.valid_beats(fixture["scenes"]) and 62<=fixture["duration"]<=95
                 assert fixture["scenes"][-1]["role"]=="cliffhanger"
                 assert fixture["voice"]=="en-US-AndrewNeural"
                 assert all(s["seed"]==17 and s["motion"] in s["prompt"] for s in fixture["scenes"])

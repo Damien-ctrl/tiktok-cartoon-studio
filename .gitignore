@@ -8,3 +8,5 @@ tiktok_token.json*
 output/
 review/
 tiktok_output/
+.motion-cache/
+.motion-progress

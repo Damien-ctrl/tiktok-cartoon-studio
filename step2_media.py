@@ -1,6 +1,7 @@
 """Process the oldest scripted episode. Offline: --dry-run --mock --parts 3."""
 import asyncio
 import html
+import hashlib
 import io
 import json
 import math
@@ -50,6 +51,37 @@ def request_clip(scene,image,work,name,timeout):
     return src
 
 
+def cache_entry(scene):
+    identity = json.dumps([scene["prompt"],scene["seed"],scene["number"]],ensure_ascii=False)
+    return Path(".motion-cache")/hashlib.sha256(identity.encode()).hexdigest()
+
+
+def restore_clip(scene,image):
+    from space_motion import SPACES
+    entry = cache_entry(scene)
+    try:
+        meta = json.loads((entry/"source.json").read_text())
+        video = entry/"source.mp4"
+        if meta["provider"] not in SPACES or hashlib.sha256(video.read_bytes()).hexdigest()!=meta["sha256"]:
+            return
+        with Image.open(entry/"key.png") as im:
+            im.verify()
+        shutil.copyfile(entry/"key.png",image)
+        scene["resumed"] = meta["provider"]
+    except (OSError,ValueError,KeyError,TypeError):
+        return
+
+
+def checkpoint_clip(scene,image,src,name):
+    entry = cache_entry(scene)
+    entry.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(image,entry/"key.png")
+    shutil.copyfile(src,entry/"source.mp4")
+    (entry/"source.json").write_text(json.dumps(dict(provider=name,
+        sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
+    Path(".motion-progress").write_text("new clips")
+
+
 def motion_clip(scene,folder,mock,last):
     from space_motion import SPACES
     image = folder/scene["image"]
@@ -66,16 +98,18 @@ def motion_clip(scene,folder,mock,last):
     if not token or scene["source"]!="classic":
         raise RuntimeError("Authenticated motion requires HF_TOKEN and a Classic keyframe")
     deadline = time.monotonic()+SPACE_TIMEOUT
-    for i,name in enumerate(SPACES):
+    restored = scene.get("resumed")
+    attempts = [(-1,restored)] if restored else []
+    for i,name in attempts+list(enumerate(SPACES)):
         budget = min((85,55,180)[i],deadline-time.monotonic()-12)
         if budget<=0:
             break
-        print(f"Shot {scene['number']} requesting {name} ({budget:.0f}s)",flush=True)
+        print(f"Shot {scene['number']} {'restoring' if i<0 else 'requesting'} {name} ({budget:.0f}s)",flush=True)
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             work = Path(tmp)
             shutil.copyfile(image,work/"key.png")
             try:
-                src = request_clip(scene,image,work,name,budget)
+                src = cache_entry(scene)/"source.mp4" if i<0 else request_clip(scene,image,work,name,budget)
                 graph = ("scale=540:960:force_original_aspect_ratio=decrease,"
                          "pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                          "minterpolate=fps=30:mi_mode=blend,scale=1080:1920:flags=lanczos")
@@ -84,11 +118,15 @@ def motion_clip(scene,folder,mock,last):
                     "-c:v","libx264","-threads","2","-preset","veryfast","-crf","17","-pix_fmt","yuv420p",
                     str(work/"clip.mp4")],check=True,timeout=max(.1,deadline-time.monotonic()))
                 (work/"clip.mp4").replace(dest)
+                if i>=0 and os.getenv("RESUME_MOTION")=="true":
+                    checkpoint_clip(scene,image,src,name)
                 scene["motion_source"] = name
                 return
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 message = str(exc).replace(token,"[redacted]").replace("::",": :")
                 print(f"Shot {scene['number']} {name} {type(exc).__name__}: {message}",flush=True)
+                if "zerogpu" in message.lower() and ("quota" in message.lower() or "runs limit" in message.lower()):
+                    raise RuntimeError("Free ZeroGPU quota exhausted. Resume after quota renewal.") from None
     raise RuntimeError(f"No real motion for shot {scene['number']}. Review preserved.")
 
 
@@ -312,7 +350,9 @@ async def build(e,folder,cfg,mock):
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
         marker = base.with_suffix(".source")
-        if marker.exists() and marker.read_text()=="classic" and image.exists():
+        if not mock and os.getenv("RESUME_MOTION")=="true":
+            restore_clip(scene,image)
+        if scene.get("resumed") or (marker.exists() and marker.read_text()=="classic" and image.exists()):
             source = "classic"
         else:
             source = await asyncio.to_thread(frame,scene,image,cfg,mock)
