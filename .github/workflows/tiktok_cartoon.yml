@@ -55,15 +55,22 @@ jobs:
       - name: Install media tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
+          sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core
           python -m pip install -r requirements.txt
+      - name: Verify illustrated set and caption font
+        run: |
+          set -eu
+          echo "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173  assets/fonts/LiberationSans-Bold.ttf" | sha256sum -c -
+          echo "fa1b7771a0259a37b3caa473aab7dcb5c6ddb5ae21a3b5377f039f8b5bf2bd65  assets/storybook/park.png" | sha256sum -c -
+          fc-scan --format "%{family} %{style}\\n" assets/fonts/LiberationSans-Bold.ttf
+          ffmpeg -version | sed -n '1p'
       - name: Restore narration and backgrounds
         if: inputs.regenerate && inputs.audience == 'private'
         uses: actions/cache/restore@v4
         with:
           path: .motion-cache
-          key: rig-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: rig-v1-${{ hashFiles('tiktok_videos.db') }}-
+          key: storybook-v3-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: storybook-v3-${{ hashFiles('tiktok_videos.db') }}-
       - name: Retrieve reviewed video
         if: inputs.review_run != '' && !inputs.regenerate
         uses: actions/download-artifact@v4
@@ -108,7 +115,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .motion-cache
-          key: rig-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: storybook-v3-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         id: review_upload
         if: always() && (!inputs.regenerate || success()) && inputs.review_run == '' && hashFiles('output/review.json') != ''

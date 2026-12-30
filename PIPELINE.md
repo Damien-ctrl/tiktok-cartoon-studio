@@ -24,8 +24,17 @@ Pitch-preserving tempo adjustment fits any remaining overrun or short take
 to 62–80 seconds. Captions use the selected take's adjusted word timings.
 The creator account's upload duration limit still applies.
 
-Pollinations Classic receives an empty-background prompt. Matching plates are reused
-within the episode. No external video service or Hugging Face credential is required.
+Clara's first episode uses three illustrated bakery views with the original
+story-check park through the window. The set and props are drawn locally.
+Other settings use Pollinations Classic with an empty-background prompt.
+Matching plates are reused within the episode. No external video service
+or Hugging Face credential is required.
+
+Both Ubuntu and Windows load assets/fonts/LiberationSans-Bold.ttf through
+libass. The font is Liberation Fonts 2.1.5, distributed under the SIL Open
+Font License in assets/fonts/LICENSE. Production verifies the source clips
+and logs the selected font, preset, background source and per-beat gestures.
+The private review includes these gestures and set views in choreography.json.
 The planner divides the recording into 18–22 action beats at word boundaries.
 The review includes choreography.json with absolute word and cue times in
 100 ns ticks, absolute start and exclusive end frames, and a relative cue frame.

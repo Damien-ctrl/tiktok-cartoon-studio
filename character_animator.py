@@ -143,6 +143,9 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None,
     move = action in ("walking","running")
     gait = clock*(12 if action=="running" else 7)
     jump = max(0,sin(min(1,clock/.8)*pi)) if action=="jumping_joy" else 0
+    arc = sin(pi*progress)
+    if detail in ("catch","dust","lift","break"):
+        y += 13*size*arc
     sit = action in ("sitting_alone","kneeling")
     y += size*((54 if sit else 0)-65*jump-(abs(sin(gait))*8 if move else 0))
     body = Pen(frame,x*unit,(y+2*breath)*unit,size*unit)
@@ -180,6 +183,10 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None,
     body.oval(0,hem,49,10,apron)
     body.oval(0,125,26,17,"db7935" if not partner else "23485d")
     body.line(shirt,3,(-25,118),(25,118))
+    if detail=="wait":
+        body.oval(0,96,52,10+16*progress,"ffe2aa")
+        body.poly("258183",(-54,96),(54,96),(31,135),(-31,135))
+        body.line("8ce1bd",6,(-53,96),(53,96))
     for side in (-1,1):
         active = side==turn
         lift = (.5+.5*sin(phase+.8)) if active else .12
@@ -210,13 +217,21 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None,
                 hand = (-45+8*sin(18*t),94+9*cos(18*t))
             elif detail in ("listen","tilt","read","draw"):
                 hand = (-55,114-48*ease(clock/.8))
-        if active and detail in ("trace","open","lift","dust","break"):
+        if detail=="break":
+            elbow,hand = (side*58,90),(side*(15+32*progress),87-12*arc)
+        elif detail=="wait":
+            elbow,hand = (side*58,88),(side*46,103-4*arc)
+        elif active and detail=="lock":
+            elbow,hand = (65,90),(93,78+13*sin(2*pi*progress))
+        elif active and detail in ("trace","open","lift","dust"):
             elbow = (49,95)
-            hand = (5-24*progress,88-12*sin(progress*pi))
+            hand = (25-42*progress,92-26*arc)
+            if detail=="dust":
+                hand = (62-89*progress,105+12*arc)
+        elif active and detail=="catch":
+            elbow,hand = (62,101),(48+19*arc,121+10*arc)
         elif active and detail=="taste":
             elbow,hand = (54,87),(17,78-40*sin(pi*progress))
-            body.oval(*hand,15,12,"bf6935")
-            body.arc("ffdb91",3,*hand,10,-4)
         elif active and detail=="ponder":
             elbow,hand = (48,89),(19,55)
         body.line(shadow,27,(side*36,71),elbow,hand)
@@ -237,11 +252,28 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None,
             draw_prop(Pen(frame,*body.pt(hand[0],hand[1]-12),body.s,-.08+.05*breath),prop,t)
         body.oval(*hand,12,14,skin)
         body.oval(hand[0]-side*9,hand[1]-5,5,7,skin)
+        if detail=="break" or (active and detail=="taste"):
+            hx,hy = hand[0],hand[1]-11
+            body.oval(hx,hy,16,14,"ae5438")
+            body.oval(hx,hy-3,15,12,"ffbf67")
+            body.line("a2482e",2,*[(hx+.9*j*cos(j),hy-3+.8*j*sin(j)) for j in range(13)])
+            if detail=="break":
+                for j in range(5):
+                    body.oval(side*(6+j*3),hy+15+68*((progress*1.6+j*.21)%1),1.7,2,"ffdb91")
+        if detail=="lock" and active:
+            body.line("ffd485",4,hand,(hand[0]+22,hand[1]))
+            body.line("ffd485",4,(hand[0]+19,hand[1]),(hand[0]+19,hand[1]+6))
+        if detail in ("dust","shake") and active:
+            for k in range(26):
+                fall = (t*.8+k*.31)%1
+                body.oval(-25+33*sin(k*2.4+t)+fall*31,90+65*fall,1+k%2,1.6,"fff1c7")
         if active:
             body.line(skin,7,hand,(hand[0]+side*3,hand[1]-13-6*lift))
-    nod = 2*breath+voice*3
+    nod = 2*breath+voice*3+(8*arc if detail in ("read","trace","wait","open") else 0)
     tilt = turn*(.036*sin(t*1.7)+.028*voice+(.085 if emotion=="sad" else -.025))
     look = ease(clock/.55) if action=="looking_back" else 0
+    if detail in ("listen","tilt","ponder"):
+        tilt += .23*sin(pi*progress)
     head = Pen(frame,(x+size*(3*sin(phase*.65)-11*look))*unit,(y+size*nod)*unit,size*unit,tilt-.19*look)
     head.oval(0,-13,73,74,hair)
     if partner:
@@ -338,6 +370,12 @@ def render(scene,folder,frames,mock):
                 glow = (light[:,:,None]*[37,24,9]).astype(np.uint8)
                 frame = cv2.add(bg,cv2.resize(glow,(w,h)))
                 p = Pen(frame,0,0,w/540)
+                if scene.get("set_view"):
+                    # Two depths of incandescent motes in the bakery window.
+                    for j in range(12):
+                        x = 270+114*sin(3*j+t*.22)
+                        y = 104+(j*79-9*t)%235
+                        p.oval(x,y,1.7+sin(j+t),1.7+sin(j+t),"ffdf8a")
                 if any(s in weather for s in ("hill","park","street","sky")):
                     clouds = frame.copy()
                     for j in range(3):
@@ -359,6 +397,11 @@ def render(scene,folder,frames,mock):
                 scale = (1.73 if close and pair else 2.23 if close else 1.13 if wide else 1.51)*(1+.055*ease(u))
                 y = (385 if close else 706-218*scale)
                 dx = 0
+                if scene.get("set_view") and not pair:
+                    direction = 1 if scene["number"]%2 else -1
+                    dx = direction*(36-57*ease(u))
+                    if scene.get("detail") in ("trace","lift","read","break"):
+                        y -= 24*ease(u)
                 if action in ("walking","running"):
                     dx = (progress-.5)*(86 if pair else 220)
                 spacing = (70 if close else 104)*scale if pair else 0

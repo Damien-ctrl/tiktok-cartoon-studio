@@ -2,12 +2,14 @@
 import array
 import json
 import math
+import shutil
 import subprocess
 import wave
 from pathlib import Path
-from step2_media import HEADER, stamp, HANDLE
+from step2_media import HEADER, stamp, HANDLE, RENDERER
 from step1_story import MIN_SECONDS, MAX_SECONDS
 
+FONT = Path(__file__).resolve().parent/"assets/fonts/LiberationSans-Bold.ttf"
 FPS = 30
 OUTPUT = Path("output/final_tiktok.mp4")
 
@@ -63,15 +65,23 @@ def render(folder, dest=OUTPUT):
     e = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
     if e["status"] not in ("MOCK","MEDIA_READY") or any(s["source"]=="fallback" for s in e["scenes"]):
         raise ValueError("Unapproved media or voice overrun")
-    if not 18<=len(e["scenes"])<=22 or e.get("renderer")!="rig-v2" or any(
+    if not 18<=len(e["scenes"])<=22 or e.get("renderer")!=RENDERER or any(
         s.get("motion_source")!="procedural-rig" or s.get("framing")!=s.get("camera")
         for i,s in enumerate(e["scenes"])):
         raise ValueError("Rebuild media with 18 to 22 choreographed beats")
-    args = ["ffmpeg","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
+    fonts = folder/"caption-fonts"
+    fonts.mkdir(exist_ok=True)
+    shutil.copyfile(FONT,fonts/FONT.name)
+    args = ["ffmpeg","-nostdin","-y","-loglevel","info","-nostats","-filter_complex_threads","2"]
     graph, streams, subs = [], [], [HEADER]
     frames = 0
     for i,s in enumerate(e["scenes"]):
         sound = folder/s["voiceover"]
+        if e["status"]!="MOCK":
+            stream = probe(folder/s["clip"])["streams"][0]
+            if (stream["width"],stream["height"],stream["avg_frame_rate"],int(stream["nb_frames"]))!=(
+                    1080,1920,"30/1",s["clip_frames"]):
+                raise ValueError(f"Production beat {i+1} is not a full-resolution render")
         duration = float(probe(sound)["format"]["duration"])
         # Conform each voice track to a frame boundary before assigning camera time.
         # Keep breathing space on short lines and speed up only genuine overruns.
@@ -117,23 +127,32 @@ def render(folder, dest=OUTPUT):
         layers += "drawbox=x=316:y=163:w=448:h=114:c=black@0.72:t=fill,"
         if p<total:
             layers += f"drawbox=x=75:y=790:w=930:h=200:c=black@0.82:t=fill:enable='gte(t,{length-2.8})',"
-    graph += [f"[cut]{layers}ass=pop.ass[out]",
+    graph += [f"[cut]{layers}ass=pop.ass:fontsdir=caption-fonts[out]",
               f"[{2*n}:a]atrim=end_sample={frames*800},aresample=48000,volume=-20dB,"
               f"afade=out:st={length-1}:d=1[bed]",
               "[voice][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:latency=1[mix]"]
     tmp = dest.with_suffix(".partial.mp4")
-    subprocess.run(args+["-filter_complex",";".join(graph),"-map","[out]","-map","[mix]",
-                         "-c:v","libx264","-preset","ultrafast" if e["status"]=="MOCK" else "veryfast",
+    preset = "ultrafast" if e["status"]=="MOCK" else "veryfast"
+    print(f"{RENDERER} 1080x1920 30 fps libx264 {preset} CRF 22, ASS Liberation Sans Bold",flush=True)
+    result = subprocess.run(args+["-filter_complex",";".join(graph),"-map","[out]","-map","[mix]",
+                         "-c:v","libx264","-preset",preset,
                          "-crf","22","-threads","4","-pix_fmt","yuv420p","-fps_mode","cfr",
                          "-c:a","aac","-b:a","160k","-movflags","+faststart",str(tmp)],
-                   cwd=folder,check=True)
+                   cwd=folder,stderr=subprocess.PIPE,text=True,encoding="utf-8",errors="replace")
+    selected = [line for line in result.stderr.splitlines() if "fontselect:" in line]
+    for line in selected:
+        print(line,flush=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr[-2000:])
+    if not any("liberationsans-bold" in line.lower().replace(" ","") for line in selected):
+        raise RuntimeError("Caption font substitution detected. Check bundled Liberation Sans Bold.")
     seconds = verify(tmp)
     if abs(seconds-length)>.02:
         raise ValueError(f"Expected {length}s, got {seconds}s")
     tmp.replace(dest)
     keys = ("number","parent_scene","narration","start_ticks","end_ticks","cue_ticks",
             "start_frame","end_frame","cue_frame","action","prop","camera","emotion",
-            "speaker_side","secondary_character","secondary_emotion","detail")
+            "speaker_side","secondary_character","secondary_emotion","detail","set_view","source","performance")
     timeline = [dict((k,beat[k]) for k in keys if k in beat) for beat in e["scenes"]]
     dest.with_name("choreography.json").write_text(json.dumps(
         dict(fps=FPS,ticks_per_second=10_000_000,beats=timeline),indent=2,ensure_ascii=False),

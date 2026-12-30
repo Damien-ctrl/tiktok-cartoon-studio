@@ -21,12 +21,45 @@ import database
 from config import VOICES
 from step1_story import cli, MIN_SECONDS, MAX_SECONDS, art_direction, STYLE, choreography
 import character_animator as rig
+import bakery
 
 SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
 FPS = 30
 HANDLE = 4
+RENDERER = "storybook-v3"
+
+
+def direct_beat(s):
+    """Block Clara's action on the original narration clock, including the memory scenes."""
+    detail = s["detail"]
+    view = ("window","window","window","oven","oven","oven","oven","oven",
+            "shelves","shelves","shelves","shelves","window","window","window","window",
+            "shelves","shelves","shelves","shelves","window","window")[s["number"]-1]
+    s.update(set_view=view,background="midnight bakery, "+view,
+             speaker_side="left",performance=detail)
+    if detail in ("lock","wait","taste","break","catch","dust","ponder"):
+        s["book"] = False
+    if detail in ("guide","ponder"):
+        s["secondary_character"] = True
+    if detail=="guide":
+        s.update(action="hugging",secondary_emotion="warm_smile")
+    if detail=="lock":
+        s.update(action="walking",emotion="worried")
+    if detail=="draw":
+        s["emotion"] = "surprised"
+    if detail=="read":
+        s["emotion"] = "sad"
+    if s["secondary_character"]:
+        s["camera"] = "wide_two_shot"
+    elif detail in ("read","listen","lift","trace","break","taste","draw"):
+        s["camera"] = "closeup_emotion"
+    else:
+        s["camera"] = "medium_action"
+    # Do not let an unrelated word (such as "gift") delay a staged gesture.
+    if s["cue_frame"]>s["end_frame"]-s["start_frame"]-12:
+        s.update(cue_frame=0,cue_ticks=s["start_ticks"])
 
 
 def cache_entry(scene):
@@ -115,7 +148,7 @@ PlayResY: 1920
 WrapStyle: 2
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Pop,Arial,78,&H00FFFFFF,&H0000FFFF,&H00171125,&H60000000,-1,0,0,0,100,100,0,0,1,5,2,2,80,120,430,1
+Style: Pop,Liberation Sans,78,&H00FFFFFF,&H0000FFFF,&H00171125,&H60000000,-1,0,0,0,100,100,0,0,1,5,2,2,80,120,430,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
@@ -314,27 +347,36 @@ async def build(e,folder,cfg,mock):
             if voice==voices[-1]:
                 raise
             print("Retrying the complete first episode with the alternate Edge voice.")
-    e["renderer"] = "rig-v2"
+    e["renderer"] = RENDERER
+    clara = e.get("title")=="The Hidden Page" and e["part_number"]==1
+    print(f"Render {RENDERER}, mock={mock}, illustrated bakery={clara}, beats={len(e['scenes'])}",flush=True)
     backgrounds = {}
     for index,scene in enumerate(e["scenes"]):
+        if clara:
+            direct_beat(scene)
         rig.layout(scene,index)
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
-        if scene["prompt"] in backgrounds:
-            source,previous = backgrounds[scene["prompt"]]
+        key = scene["set_view"] if clara else scene["prompt"]
+        if key in backgrounds:
+            source,previous = backgrounds[key]
             shutil.copyfile(previous,image)
         else:
-            if not mock and os.getenv("RESUME_MOTION")=="true":
+            if clara:
+                bakery.plate(key,image)
+                source = "local-illustration"
+            elif not mock and os.getenv("RESUME_MOTION")=="true":
                 source = await asyncio.to_thread(saved_frame,scene,image,cfg)
             else:
                 source = await asyncio.to_thread(frame,scene,image,cfg,mock)
-            backgrounds[scene["prompt"]] = source,image
+            backgrounds[key] = source,image
         if source=="fallback":
             raise RuntimeError("Classic background unavailable. Review preserved.")
         scene.update(image=image.name,source=source,speech_overrun=False)
-        if source in ("classic","mock"):
+        if source in ("classic","mock","local-illustration"):
             await asyncio.to_thread(motion_clip,scene,folder,mock,scene is e["scenes"][-1])
-            print(f'Shot {scene["number"]}: {scene["motion_source"]}',flush=True)
+            print(f'Shot {scene["number"]}: {scene["motion_source"]} {source} '
+                  f'{scene["camera"]} {scene["action"]} {scene.get("detail","")}',flush=True)
         if mock:
             with Image.open(image) as im:
                 assert im.size==SIZE

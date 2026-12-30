@@ -54,7 +54,7 @@ def checkpoint():
 def media_present(folder):
     try:
         manifest = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
-        return manifest["status"]=="MEDIA_READY" and manifest.get("renderer")=="rig-v2" and bool(manifest["scenes"]) and all(
+        return manifest["status"]=="MEDIA_READY" and manifest.get("renderer")==step2_media.RENDERER and bool(manifest["scenes"]) and all(
             item.is_file() and item.stat().st_size>0
             for scene in manifest["scenes"]
             for item in (folder/scene["clip"],folder/scene["image"],folder/scene["voiceover"],
