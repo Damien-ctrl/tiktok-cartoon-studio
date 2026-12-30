@@ -1,5 +1,7 @@
 """Offline regression checks for both full-resolution clip paths."""
 import os
+import asyncio
+from contextlib import chdir
 import subprocess
 import sys
 import tempfile
@@ -9,6 +11,35 @@ from unittest.mock import Mock, patch
 from PIL import Image
 import step2_media as media
 import space_motion
+
+
+def first_shot_checkpoint(folder):
+    shot = dict(number=1,seed=7,prompt="fox in snow",source="classic",image="key.png",
+                seconds=6,angle="wide",motion="fox hops")
+    def draw(scene,image,cfg,mock):
+        Image.new("RGB",media.SIZE,"orange").save(image)
+        return "classic"
+    with (chdir(folder), patch.dict(os.environ,RESUME_MOTION="true"),
+          patch.object(media,"edge_audio",return_value=(b"fixture",[[0,100,"Hello"]])) as speech,
+          patch.object(media,"frame",side_effect=draw) as frame,
+          patch.object(media,"request_clip",side_effect=ValueError("ZeroGPU quota exhausted")) as request):
+        for attempt in range(2):
+            work = folder/str(attempt)
+            work.mkdir()
+            assert asyncio.run(media.saved_take("Hello","Andrew","-4%"))[0]==b"fixture"
+            assert media.saved_frame(shot,work/shot["image"],{})=="classic"
+            if not attempt:
+                try:
+                    media.motion_clip(shot,work,False,False)
+                except RuntimeError as exc:
+                    assert "quota" in str(exc)
+                else:
+                    raise AssertionError("Expected quota stop")
+                assert Path(".motion-progress").is_file()
+        assert speech.await_count==frame.call_count==request.call_count==1
+        asyncio.run(media.saved_take("Updated","Andrew","-4%"))
+        assert speech.await_count==2
+        print("PASS first-shot quota recovery and changed narration invalidation")
 
 
 def check_adapter(folder):
@@ -75,3 +106,4 @@ if __name__ == "__main__":
     with patch.dict(os.environ,HF_TOKEN="fixture"), tempfile.TemporaryDirectory() as tmp:
         check(Path(tmp))
         check_adapter(Path(tmp).resolve())
+        first_shot_checkpoint(Path(tmp).resolve())

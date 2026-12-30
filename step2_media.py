@@ -257,6 +257,53 @@ async def edge_audio(text,voice,rate):
             await asyncio.sleep((5,20)[attempt])
 
 
+async def saved_take(text,voice,rate):
+    if os.getenv("RESUME_MOTION")!="true":
+        return await edge_audio(text,voice,rate)
+    key = hashlib.sha256(json.dumps([voice,rate,text]).encode()).hexdigest()
+    entry = Path(".motion-cache")/"speech"/key
+    try:
+        data = (entry/"take.mp3").read_bytes()
+        timing = (entry/"words.json").read_bytes()
+        if hashlib.sha256(data+timing).hexdigest()==(entry/"digest").read_text():
+            words = json.loads(timing)
+            print(f"Restored continuous narration {voice} {rate}",flush=True)
+            return data,words
+    except (OSError,ValueError):
+        pass
+    data,words = await edge_audio(text,voice,rate)
+    timing = json.dumps(words).encode()
+    entry.mkdir(parents=True,exist_ok=True)
+    (entry/"take.mp3").write_bytes(data)
+    (entry/"words.json").write_bytes(timing)
+    (entry/"digest").write_text(hashlib.sha256(data+timing).hexdigest())
+    Path(".motion-progress").write_text("narration")
+    print("Checkpointed narration and word timings locally",flush=True)
+    return data,words
+
+
+def saved_frame(scene,image,cfg):
+    entry = cache_entry(scene)
+    key = entry/"key.png"
+    try:
+        if hashlib.sha256(key.read_bytes()).hexdigest()==(entry/"key.sha256").read_text():
+            with Image.open(key) as im:
+                im.verify()
+            shutil.copyfile(key,image)
+            print(f"Restored keyframe {scene['number']}",flush=True)
+            return "classic"
+    except (OSError,ValueError):
+        pass
+    source = frame(scene,image,cfg,False)
+    if source=="classic":
+        entry.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(image,key)
+        (entry/"key.sha256").write_text(hashlib.sha256(key.read_bytes()).hexdigest())
+        Path(".motion-progress").write_text("keyframe")
+        print(f"Checkpointed keyframe {scene['number']} locally",flush=True)
+    return source
+
+
 async def soundtrack(e,folder,voice,mock):
     scenes = e["scenes"]
     lines = [" ".join(s["narration"].split()) for s in scenes]
@@ -274,7 +321,7 @@ async def soundtrack(e,folder,voice,mock):
         pcm = bytes(round(start/1e7*48000)*2)
     else:
         while True:
-            data,words = await edge_audio(text,voice,f"{rate:+d}%")
+            data,words = await saved_take(text,voice,f"{rate:+d}%")
             pcm = subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1",
                 "-ar","48000","-f","s16le","-"],input=bytes(data),timeout=45)
             measured = max(len(pcm)/96000,words[-1][1]/1e7)
@@ -355,7 +402,10 @@ async def build(e,folder,cfg,mock):
         if scene.get("resumed") or (marker.exists() and marker.read_text()=="classic" and image.exists()):
             source = "classic"
         else:
-            source = await asyncio.to_thread(frame,scene,image,cfg,mock)
+            if not mock and os.getenv("RESUME_MOTION")=="true":
+                source = await asyncio.to_thread(saved_frame,scene,image,cfg)
+            else:
+                source = await asyncio.to_thread(frame,scene,image,cfg,mock)
             marker.write_text(source)
         if source=="fallback":
             raise RuntimeError("Classic keyframe unavailable. Cannot create real video.")
