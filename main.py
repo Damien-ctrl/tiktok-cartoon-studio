@@ -97,7 +97,37 @@ def prepare(path,root,cfg,api,mock,parts,dest=OUTPUT):
         return review
 
 
-def offline(parts):
+def regenerate(path,cfg,api,mock,dest=OUTPUT):
+    if cfg["PUBLISH_MODE"]!="private":
+        raise ValueError("Regeneration requires private mode")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        staged = root/"candidate.db"
+        with database.connect(path) as conn, database.connect(staged) as candidate:
+            old = pending(conn)
+            if not old or old["status"]!="READY" or old["tiktok_publish_id"] or old["post_mode"]!="private":
+                raise ValueError("A private, unpublished READY episode is required")
+            conn.backup(candidate)
+        episode = json.loads(old["script_json"])
+        step1_story.recut(episode,cfg,mock)
+        with database.connect(staged) as candidate:
+            candidate.execute("UPDATE episodes SET script_json=?,status='SCRIPTED' WHERE id=?",
+                              (json.dumps(episode),old["id"]))
+        review = prepare(staged,root,cfg,api,mock,None,dest)
+        with database.connect(staged) as candidate, database.connect(path) as conn:
+            fresh = pending(candidate)
+            conn.execute("BEGIN IMMEDIATE")
+            if pending(conn)!=old or fresh["account_id"]!=old["account_id"]:
+                raise RuntimeError("Review or creator changed during regeneration")
+            conn.execute("""UPDATE episodes SET script_json=?,video_hash=?,artifact_run=? WHERE id=?""",
+                         (fresh["script_json"],fresh["video_hash"],fresh["artifact_run"],old["id"]))
+            conn.execute("UPDATE series SET voice=? WHERE series_id=?",
+                         (json.loads(fresh["script_json"])["voice"],old["series_id"]))
+        print("Regenerated private review without publishing.",flush=True)
+        return review
+
+
+def offline(parts,recut=False):
     simulate_refresh()
     meta = OUTPUT.with_name("review.json")
     occupied = meta.exists() and not json.loads(meta.read_text(encoding="utf-8")).get("mock")
@@ -115,6 +145,17 @@ def offline(parts):
                 with database.connect(path) as conn:
                     saved = pending(conn)
                     update(conn,saved["id"],"MEDIA_READY")
+            if recut and p==1:
+                with database.connect(path) as conn:
+                    update(conn,saved["id"],"READY",post_mode="private",account_id="offline",
+                           artifact_run="previous",video_hash="old")
+                review = regenerate(path,cfg,api,True,dest)
+                with database.connect(path) as conn:
+                    fresh = pending(conn)
+                    assert fresh["status"]=="READY" and fresh["video_hash"]==review["sha256"]
+                    assert fresh["id"]==saved["id"] and not api.received and not fresh["tiktok_publish_id"]
+                    assert 20<=len(json.loads(fresh["script_json"])["scenes"])<=24
+                return
             review = prepare(path,Path(tmp),cfg,api,True,parts if p==1 else 1,dest)
             with database.connect(path) as conn:
                 row = pending(conn)
@@ -175,6 +216,10 @@ def simulate_refresh():
 
 
 def live(args):
+    if args.regenerate:
+        cfg = config.load()
+        regenerate(config.DB,cfg,TikTok(cfg),False)
+        return
     with database.connect(config.DB) as conn:
         row = pending(conn)
         if row and row["status"] in ("UPLOADING","PROCESSING","DRAFT"):
@@ -205,13 +250,16 @@ if __name__=="__main__":
     ap.add_argument("--dry-run",action="store_true")
     ap.add_argument("--parts",type=int,choices=range(1,5))
     ap.add_argument("--approve")
+    ap.add_argument("--regenerate",action="store_true")
     ap.add_argument("--mode",choices=["public","private","draft"])
     ap.add_argument("--caption")
     ap.add_argument("--consent",action="store_true")
     args = ap.parse_args()
     if args.dry_run!=args.mock:
         ap.error("Specify --dry-run --mock together")
+    if args.regenerate and (args.approve or args.consent or args.caption or args.mode):
+        ap.error("Regeneration cannot be combined with publishing options")
     if args.mock:
-        offline(args.parts or 1)
+        offline(args.parts or 1,args.regenerate)
     else:
         live(args)

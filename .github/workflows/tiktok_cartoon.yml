@@ -4,6 +4,10 @@ on:
     - cron: '0 11,19 * * *'
   workflow_dispatch:
     inputs:
+      regenerate:
+        description: 'Regenerate the pending private episode for review without publishing'
+        type: boolean
+        default: false
       review_run:
         description: 'Previous run ID containing the reviewed artifact (blank to prepare)'
         type: string
@@ -54,7 +58,7 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
           python -m pip install -r requirements.txt
       - name: Retrieve reviewed video
-        if: inputs.review_run != ''
+        if: inputs.review_run != '' && !inputs.regenerate
         uses: actions/download-artifact@v4
         with:
           name: cartoon-review
@@ -76,25 +80,31 @@ jobs:
           AUDIENCE: ${{ inputs.audience }}
           CAPTION: ${{ inputs.caption }}
           CONSENT: ${{ inputs.consent }}
+          REGENERATE: ${{ inputs.regenerate }}
         run: |
           if [[ "$AUDIENCE" == private && "$PUBLISH_MODE" != private ]]; then
             echo "Private dispatch requires private mode"
             exit 1
           fi
-          if [[ -n "$RUN_ID" || -n "$APPROVAL" ]]; then
+          if [[ "$REGENERATE" == true ]]; then
+            [[ "$AUDIENCE" == private && -z "$RUN_ID" && -z "$APPROVAL" && "$CONSENT" != true && -z "$CAPTION" ]] || exit 2
+            python main.py --regenerate
+          elif [[ -n "$RUN_ID" || -n "$APPROVAL" ]]; then
             [[ "$RUN_ID" =~ ^[0-9]+$ && "$APPROVAL" =~ ^[a-f0-9]{64}$ && "$CONSENT" == true ]] || exit 2
             python main.py --approve "$APPROVAL" --mode "$AUDIENCE" --caption "$CAPTION" --consent
           else
             python main.py
           fi
       - uses: actions/upload-artifact@v4
-        if: always() && inputs.review_run == '' && hashFiles('output/review.json') != ''
+        id: review_upload
+        if: always() && (!inputs.regenerate || success()) && inputs.review_run == '' && hashFiles('output/review.json') != ''
         with:
+          if-no-files-found: error
           name: cartoon-review
           path: |
             output/final_tiktok.mp4
             output/review.json
           retention-days: 30
-      - name: Save SQLite even on failure
-        if: always()
+      - name: Save SQLite after successful regeneration or any standard run
+        if: always() && (!inputs.regenerate || (success() && steps.review_upload.outcome == 'success'))
         run: bash .github/save_state.sh

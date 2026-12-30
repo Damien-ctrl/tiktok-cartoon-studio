@@ -1,5 +1,16 @@
 # Cartoon studio
 
+## Regenerate without publishing
+
+In Run workflow, select **Regenerate**, choose **private**, leave review ID,
+hash and caption blank and leave consent unchecked. This requires a pending
+private READY episode. The runner creates a new storyboard for the same part
+and saves the new review reference only after artifact upload succeeds.
+Review the replacement video and use its new run ID and hash for any later
+approval. Scheduled runs still wait for review.
+
+Test locally with `python main.py --dry-run --mock --regenerate`.
+
 Use Python 3.11 or newer, FFmpeg and ffprobe with libass, zoompan, AAC and libx264.
 Install the Python packages with `python -m pip install -r requirements.txt`.
 The editor synthesizes its own piano loop offline. There are no downloaded recordings.
