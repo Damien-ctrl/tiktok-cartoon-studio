@@ -35,7 +35,10 @@ Pollinations Classic uses no credentials. Requests are spaced at least 45 second
 Pillow upscales 576×1024 source images to 1080×1920 locally. No paid image fallback.
 Add TIKTOK_ROTATION_PAT with
 repository secrets write access only for automatic GitHub secret rotation.
-Without that credential the hosted job stops when refresh is required. Never commit tokens.
+Without that credential run `python auth_tiktok.py --sync` locally when the token
+expires. This renews the local grant before updating GitHub Secrets. The hosted job
+checks creator access before rendering and rebuilds missing files from the saved script.
+Never commit tokens.
 Check free-only service access, usage rights, Actions minutes, storage and provider billing controls
 first. Set FREE_ONLY_CONFIRMED=true locally or as a repository variable only after verification.
 That flag is an operator attestation. It cannot enforce provider-side billing limits.

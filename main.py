@@ -51,9 +51,30 @@ def checkpoint():
         subprocess.run(["bash",".github/save_state.sh"],check=True)
 
 
+def media_present(folder):
+    try:
+        manifest = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
+        return manifest["status"]=="MEDIA_READY" and bool(manifest["scenes"]) and all(
+            item.is_file() and item.stat().st_size>0
+            for scene in manifest["scenes"]
+            for item in (folder/scene["image"],folder/scene["voiceover"],
+                         (folder/scene["voiceover"]).with_suffix(".words.json")))
+    except (OSError,ValueError,KeyError,TypeError):
+        return False
+
+
 def prepare(path,root,cfg,api,mock,parts,dest=OUTPUT):
+    # Verify access before consuming any provider quota. Upload checks again at consent.
+    mode = cfg["PUBLISH_MODE"]
+    info = creator(api,mode,0)
     with database.connect(path) as conn:
         row = pending(conn)
+        if row and row["status"]=="MEDIA_READY":
+            folder = root/row["series_id"]/f'part-{row["part_number"]:02}'
+            if not media_present(folder):
+                print("Rebuilding missing runner media from saved episode",row["id"],flush=True)
+                update(conn,row["id"],"SCRIPTED")
+                row = pending(conn)
     if row is None:
         step1_story.generate(path,cfg,parts,mock)
     if row is None or row["status"] in ("SCRIPTED","REVIEW"):
@@ -64,8 +85,8 @@ def prepare(path,root,cfg,api,mock,parts,dest=OUTPUT):
             raise RuntimeError("Media requires review. No automatic upload.")
         folder = root/row["series_id"]/f'part-{row["part_number"]:02}'
         out = render(folder,dest)
-        mode = cfg["PUBLISH_MODE"]
-        info = creator(api,mode,verify(out))
+        if mode!="draft" and verify(out)>info["max_video_post_duration_sec"]:
+            raise RuntimeError("Rendered video exceeds creator duration limit")
         key = digest(out)
         review = dict(sha256=key,mode=mode,creator=info,mock=mock,
                       caption=json.loads(row["script_json"])["caption"],episode=row["id"])
@@ -88,9 +109,17 @@ def offline(parts):
             mode = ("private","draft","public","private")[p-1]
             api = MockTikTok(mode)
             cfg = {"PUBLISH_MODE":mode,"VOICE":config.VOICES[0]}
+            if p==1:
+                # Simulate the persisted DB from a runner whose files are gone.
+                step1_story.generate(path,cfg,parts,True)
+                with database.connect(path) as conn:
+                    saved = pending(conn)
+                    update(conn,saved["id"],"MEDIA_READY")
             review = prepare(path,Path(tmp),cfg,api,True,parts if p==1 else 1,dest)
             with database.connect(path) as conn:
                 row = pending(conn)
+                if p==1:
+                    assert row["id"]==saved["id"] and row["series_id"]==saved["series_id"]
                 episode = json.loads(row["script_json"])
                 identity = tuple(episode[k] for k in ("series_id","visual_seed","character_sheet",
                                                       "story_outline_json","voice"))

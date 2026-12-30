@@ -115,7 +115,7 @@ def access(cfg,force=False):
         if not saved.get("refresh_token"):
             raise RuntimeError("Authorize with auth_tiktok.py first")
         if os.getenv("GITHUB_ACTIONS")=="true" and not os.getenv("GH_TOKEN"):
-            raise RuntimeError("Configure TIKTOK_ROTATION_PAT before automated refresh")
+            raise RuntimeError("Renew TikTok locally with python auth_tiktok.py --sync or configure TIKTOK_ROTATION_PAT")
         saved = exchange(cfg,grant_type="refresh_token",refresh_token=saved["refresh_token"])
         store(saved)
         cfg.update(TIKTOK_ACCESS_TOKEN=saved["access_token"],TIKTOK_REFRESH_TOKEN=saved["refresh_token"])
@@ -130,6 +130,8 @@ if __name__=="__main__":
     modes.add_argument("--url-only",action="store_true")
     args = parser.parse_args()
     if args.sync:
-        sync(config.load(generation=False),json.loads(TOKEN.read_text()))
+        cfg = config.load(generation=False)
+        access(cfg)
+        sync(cfg,json.loads(TOKEN.read_text()))
     else:
         authorize(open_browser=False,resume=args.resume,url_only=args.url_only)
