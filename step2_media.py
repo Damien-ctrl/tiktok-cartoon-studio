@@ -11,6 +11,7 @@ from urllib.parse import quote
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import database
+from config import VOICES
 from step1_story import cli
 
 SIZE = (1080,1920)
@@ -99,6 +100,36 @@ def captions(words,base):
     base.with_suffix(".ass").write_text("".join(ass),encoding="utf-8-sig")
 
 
+class SpeechUnavailable(RuntimeError):
+    pass
+
+
+async def edge_audio(text,voice,rate):
+    import edge_tts
+    for attempt in range(3):
+        words, data = [], bytearray()
+        try:
+            async with asyncio.timeout(55):
+                speech = edge_tts.Communicate(text,voice,rate=rate,boundary="WordBoundary")
+                async for chunk in speech.stream():
+                    if chunk["type"]=="audio":
+                        data.extend(chunk["data"])
+                    elif chunk["type"]=="WordBoundary":
+                        start = chunk["offset"]
+                        words.append((start,start+chunk["duration"],html.unescape(chunk["text"])))
+                if not words or not data:
+                    raise SpeechUnavailable("Missing audio or timing")
+                return data,words
+        except Exception as exc:
+            if not (isinstance(exc,(OSError,SpeechUnavailable)) or
+                    type(exc).__module__.split(".")[0] in ("edge_tts","aiohttp")):
+                raise
+            if attempt==2:
+                raise SpeechUnavailable(f"{voice} unavailable after three attempts") from exc
+            print(f"Edge TTS {type(exc).__name__}, retrying {voice}",flush=True)
+            await asyncio.sleep((5,20)[attempt])
+
+
 async def narrate(scene,voice,base,mock):
     timing = base.with_suffix(".words.json")
     audio = base.with_suffix(".wav" if mock else ".mp3")
@@ -114,15 +145,11 @@ async def narrate(scene,voice,base,mock):
             wav.setparams((1,2,16000,0,"NONE","NONE"))
             wav.writeframes(bytes(scene["seconds"]*32000))
     else:
-        import edge_tts
-        speech = edge_tts.Communicate(text,voice,rate="-3%",boundary="WordBoundary")
-        with audio.open("wb") as out:
-            async for chunk in speech.stream():
-                if chunk["type"]=="audio":
-                    out.write(chunk["data"])
-                elif chunk["type"]=="WordBoundary":
-                    start = chunk["offset"]
-                    words.append((start,start+chunk["duration"],html.unescape(chunk["text"])))
+        rate = "+14%" if len(text.split())>2.6*scene["seconds"] else "-3%"
+        data,words = await edge_audio(text,voice,rate)
+        tmp = audio.with_suffix(".partial.mp3")
+        tmp.write_bytes(data)
+        tmp.replace(audio)
     if not words or not audio.stat().st_size:
         raise RuntimeError("No timed speech returned")
     timing.write_text(json.dumps(words,ensure_ascii=False),encoding="utf-8")
@@ -132,6 +159,25 @@ async def narrate(scene,voice,base,mock):
 async def build(e,folder,cfg,mock):
     folder.mkdir(parents=True,exist_ok=True)
     review = False
+    # Complete speech first. Never mix voices or regenerate images on a TTS failure.
+    voices = [e["voice"]]
+    if e["part_number"]==1 and not mock:
+        voices.extend(v for v in VOICES if v!=e["voice"])
+    for voice in voices:
+        try:
+            for scene in e["scenes"]:
+                base = folder / f'scene-{scene["number"]:02}-{voice}'
+                words = await narrate(scene,voice,base,mock)
+                captions(words,base)
+                scene.update(voiceover=base.name+(".wav" if mock else ".mp3"),
+                             srt=base.name+".srt",ass=base.name+".ass",
+                             last_word_end_ticks=words[-1][1])
+            e["voice"] = voice
+            break
+        except SpeechUnavailable:
+            if voice==voices[-1]:
+                raise
+            print("Retrying the complete first episode with the alternate Edge voice.")
     for scene in e["scenes"]:
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
@@ -141,20 +187,17 @@ async def build(e,folder,cfg,mock):
         else:
             source = await asyncio.to_thread(frame,scene,image,cfg,mock)
             marker.write_text(source)
-        words = await narrate(scene,e["voice"],base,mock)
-        captions(words,base)
-        over = words[-1][1] > scene["seconds"]*10_000_000
+        over = scene["last_word_end_ticks"] > scene["seconds"]*10_000_000
         # The editor can fit a modest overrun while preserving word sync.
-        review |= words[-1][1] > scene["seconds"]*12_500_000 or source=="fallback"
-        scene.update(image=image.name,source=source,voiceover=base.name+(".wav" if mock else ".mp3"),
-                     srt=base.name+".srt",ass=base.name+".ass",speech_overrun=over,
-                     last_word_end_ticks=words[-1][1])
+        review |= scene["last_word_end_ticks"] > scene["seconds"]*12_500_000 or source=="fallback"
+        scene.update(image=image.name,source=source,speech_overrun=over)
         if mock:
             with Image.open(image) as im:
                 assert im.size==SIZE
                 im.verify()
-            assert base.with_suffix(".srt").read_text(encoding="utf-8").count("-->")==len(words)
-            assert base.with_suffix(".ass").read_text(encoding="utf-8-sig").count("Dialogue:")==len(words)
+            words = json.loads((folder/scene["voiceover"]).with_suffix(".words.json").read_text())
+            assert (folder/scene["srt"]).read_text(encoding="utf-8").count("-->")==len(words)
+            assert (folder/scene["ass"]).read_text(encoding="utf-8-sig").count("Dialogue:")==len(words)
             assert words[0][0]==0 and not over
     e["status"] = "MOCK" if mock else "REVIEW" if review else "MEDIA_READY"
     (folder/"manifest.json").write_text(json.dumps(e,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -174,7 +217,11 @@ def process(path,output,cfg,mock):
         if mock:
             check_busy(e["scenes"][0],folder)
             asyncio.run(check_word_stream(folder))
-        conn.execute("UPDATE episodes SET status=? WHERE id=?",(e["status"],row["id"]))
+        script = json.loads(row["script_json"])
+        script["voice"] = e["voice"]
+        conn.execute("UPDATE series SET voice=? WHERE series_id=?",(e["voice"],row["series_id"]))
+        conn.execute("UPDATE episodes SET status=?,script_json=? WHERE id=?",
+                     (e["status"],json.dumps(script,ensure_ascii=False),row["id"]))
         print(e["status"],folder.name if mock else folder/"manifest.json")
 
 
@@ -182,7 +229,15 @@ async def check_word_stream(folder):
     """Test Edge event parsing and both subtitle formats without calling Edge."""
     from unittest.mock import Mock, patch
 
+    attempts = []
     async def events():
+        attempts.append(1)
+        if len(attempts)==1:
+            yield {"type":"audio","data":b"partial"}
+            error = type("ConnectionClosedBeforeAudio",(Exception,),{"__module__":"edge_tts.exceptions"})
+            raise error("1006")
+        if len(attempts)==2:
+            return
         yield {"type":"audio","data":b"offline fixture"}
         yield {"type":"WordBoundary","offset":1_250_000,"duration":2_500_000,"text":"Look"}
         yield {"type":"WordBoundary","offset":6_700_000,"duration":4_200_000,"text":"closely"}
@@ -190,8 +245,9 @@ async def check_word_stream(folder):
     fake = Mock()
     fake.Communicate.return_value.stream = events
     base = folder/"word-test"
-    with patch.dict("sys.modules", {"edge_tts":fake}):
-        words = await narrate({"narration":"Look closely"}, "en-US-AvaNeural", base, False)
+    with patch.dict("sys.modules", {"edge_tts":fake}), patch.object(asyncio,"sleep"):
+        words = await narrate({"narration":"Look closely","seconds":3}, "en-US-AvaNeural", base, False)
+    assert len(attempts)==3 and base.with_suffix(".mp3").read_bytes()==b"offline fixture"
     assert fake.Communicate.call_args.kwargs["boundary"] == "WordBoundary"
     captions(words,base)
     srt = base.with_suffix(".srt").read_text(encoding="utf-8")
@@ -200,6 +256,19 @@ async def check_word_stream(folder):
     assert "00:00:00,670 --> 00:00:01,090\nclosely" in srt
     assert "0:00:00.67,0:00:01.09,Pop" in ass
     print("PASS simulated Edge word offsets and SRT/ASS conversion")
+    # A failure midway must replace the first voice on every scene.
+    test = dict(part_number=1,voice=VOICES[0],scenes=[
+        dict(number=i,narration="Look closely",seconds=3) for i in (1,2)])
+    async def simulate(text,voice,rate):
+        if voice==VOICES[0] and simulate.calls:
+            raise SpeechUnavailable()
+        simulate.calls += 1
+        return b"fixture",words
+    simulate.calls = 0
+    with patch(__name__+".edge_audio",side_effect=simulate), patch(__name__+".frame",return_value="classic"):
+        await build(test,folder/"failover",{},False)
+    assert test["voice"]==VOICES[1] and all(VOICES[1] in s["voiceover"] for s in test["scenes"])
+    print("PASS whole-episode voice recovery")
 
 
 def check_busy(scene,folder):

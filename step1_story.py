@@ -54,6 +54,7 @@ outline (array of one detailed plot beat per episode including ending), scenes
 (array of {visual,narration} strings). Use exactly one scene per slot, in order.
 Each visual describes staging, expression and camera. Allow about two spoken words
 per second. The first three seconds must show an immediate emotional shock in action.
+Use at most six spoken words for the hook and at most 2.4 words per second thereafter.
 Never reuse an excluded premise, even paraphrased. Respect saved canon and previous
 events exactly. On nonfinal parts end with an unresolved emotional reveal. Only
 the final episode resolves the story with a concrete heartwarming moral twist.
