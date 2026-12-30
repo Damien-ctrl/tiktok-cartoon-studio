@@ -41,7 +41,7 @@ ffprobe run for real. No real token is loaded and no content is sent.
     python main.py --dry-run --mock --parts 1
     python main.py --dry-run --mock --parts 3
 
-The last render is output/final_tiktok.mp4. A pending review is protected by using output/mock instead.
+Offline renders go to output/mock/regenerate or output/mock/parts-N, separate from live reviews.
 The mock narration is silent. The piano bed is audible. These previews test the transport and layout,
 not live service eligibility, voice quality or character likeness.
 

@@ -129,9 +129,7 @@ def regenerate(path,cfg,api,mock,dest=OUTPUT):
 
 def offline(parts,recut=False):
     simulate_refresh()
-    meta = OUTPUT.with_name("review.json")
-    occupied = meta.exists() and not json.loads(meta.read_text(encoding="utf-8")).get("mock")
-    dest = Path("output/mock/final_tiktok.mp4") if occupied else OUTPUT
+    dest = Path("output/mock")/("regenerate" if recut else f"parts-{parts}")/OUTPUT.name
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)/"test.db"
         lock = None
@@ -147,11 +145,22 @@ def offline(parts,recut=False):
                     update(conn,saved["id"],"MEDIA_READY")
             if recut and p==1:
                 from unittest.mock import patch
+                # Exercise the legacy episode without loading the production tracker.
+                fixture = dict(title="The Hidden Page",part_number=1,total_parts=4,
+                               character_sheet="Clara, a baker",visual_seed=17,
+                               voice="en-US-AndrewNeural",
+                               scenes=[dict(narration="Mom's book hid secrets.")]*24)
+                with patch.object(step1_story,"request_story",side_effect=AssertionError("Unexpected API call")):
+                    step1_story.recut(fixture,{},False)
+                assert step1_story.valid_beats(fixture["scenes"]) and fixture["duration"]==66
+                assert fixture["scenes"][-1]["role"]=="cliffhanger"
+                assert fixture["voice"]=="en-US-AndrewNeural"
+                assert all(s["seed"]==17 and s["motion"] in s["prompt"] for s in fixture["scenes"])
                 with database.connect(path) as conn:
                     update(conn,saved["id"],"READY",post_mode="private",account_id="offline",
                            artifact_run="previous",video_hash="old")
                 legacy = json.loads(saved["script_json"])
-                with patch.object(step1_story,"mock_story",side_effect=[{"scenes":[]},legacy]):
+                with patch.object(step1_story,"mock_story",side_effect=AssertionError("Expected saved script")):
                     review = regenerate(path,cfg,api,True,dest)
                 with database.connect(path) as conn:
                     fresh = pending(conn)

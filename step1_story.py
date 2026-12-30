@@ -159,6 +159,14 @@ def valid_beats(shots):
 
 
 def recut(e,cfg,mock):
+    from hidden_page import prepared_scenes
+    prepared = prepared_scenes(e)
+    if prepared or valid_beats(e["scenes"]):
+        shots = prepared or e["scenes"]
+        print(f"Using local storyboard for {len(shots)} scenes without Gemini.",flush=True)
+        e.update(scenes=shots,duration=66)
+        storyboard(e,[66/len(shots)]*len(shots))
+        return
     n,p = e["total_parts"],e["part_number"]
     times = timing(n)
     context = dict(original_episode=e,total_parts=n,part_number=p,seconds=times,

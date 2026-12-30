@@ -298,6 +298,7 @@ async def build(e,folder,cfg,mock):
     for voice in voices:
         try:
             await soundtrack(e,folder,voice,mock)
+            print(f"Continuous narration: {voice}, -4%, {len(e['scenes'])} scenes, {e['duration']:.2f}s, mock={mock}",flush=True)
             e["voice"] = voice
             break
         except SpeechUnavailable:
