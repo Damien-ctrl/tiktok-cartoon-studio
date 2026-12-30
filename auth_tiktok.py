@@ -1,5 +1,7 @@
 """TikTok web OAuth. Register a matching HTTPS redirect URI with TikTok."""
+import argparse
 import json
+import shutil
 import os
 import secrets
 import subprocess
@@ -11,7 +13,9 @@ from urllib.parse import urlencode, urlsplit, parse_qs
 import config
 
 TOKEN = config.ROOT / "tiktok_token.json"
-SCOPES = "user.info.basic,video.publish,video.upload"
+SCOPES = config.SCOPES
+STATE = config.ROOT / ".env.oauth-state"
+REPO = "Damien-ctrl/tiktok-cartoon-studio"
 API = "https://open.tiktokapis.com/v2/"
 
 
@@ -43,24 +47,63 @@ def store(tokens):
     tmp.replace(TOKEN)
 
 
-def authorize(open_browser=False):
+def sync(cfg,tokens):
+    gh = shutil.which("gh")
+    if not gh and os.name=="nt":
+        candidate = os.path.join(os.environ.get("ProgramFiles",""),"GitHub CLI","gh.exe")
+        if os.path.isfile(candidate):
+            gh = candidate
+    if not gh or subprocess.run([gh,"auth","status","--hostname","github.com"],
+                                capture_output=True).returncode:
+        raise RuntimeError("Tokens saved locally. Install gh, run gh auth login, then rerun with --sync.")
+    values = {k:cfg[k] for k in ("TIKTOK_CLIENT_KEY","TIKTOK_CLIENT_SECRET","PUBLISH_MODE")}
+    values.update(TIKTOK_ACCESS_TOKEN=tokens["access_token"],
+                  TIKTOK_REFRESH_TOKEN=tokens["refresh_token"])
+    if not all(values.values()):
+        raise ValueError("Incomplete credentials")
+    for name,value in values.items():
+        result = subprocess.run([gh,"secret","set",name,"--repo",REPO],
+                                input=value,text=True,capture_output=True,timeout=60)
+        if result.returncode:
+            raise RuntimeError(f"Could not update {name}. Check repository permissions and retry --sync.")
+        print("Updated",name)
+
+
+def authorize(open_browser=False, *, resume=False, url_only=False):
     cfg = config.load(generation=False)
     uri = cfg["TIKTOK_REDIRECT_URI"]
     if not cfg["TIKTOK_CLIENT_KEY"] or not cfg["TIKTOK_CLIENT_SECRET"] or not uri.startswith("https://"):
         raise ValueError("Configure TikTok credentials and registered HTTPS redirect URI")
-    state = secrets.token_urlsafe(32)
+    if resume:
+        saved = json.loads(STATE.read_text())
+        if saved["expires"] < time.time() or saved["uri"]!=uri or saved["key"]!=cfg["TIKTOK_CLIENT_KEY"]:
+            raise ValueError("Start a fresh login with python auth_tiktok.py")
+        state = saved["state"]
+    else:
+        state = secrets.token_urlsafe(32)
+        with open(STATE,"w",opener=lambda p,f:os.open(p,f,0o600)) as f:
+            json.dump(dict(state=state,expires=time.time()+1800,uri=uri,key=cfg["TIKTOK_CLIENT_KEY"]),f)
     query = urlencode(dict(client_key=cfg["TIKTOK_CLIENT_KEY"],scope=SCOPES,
                            response_type="code",redirect_uri=uri,state=state),safe=",")
     url = "https://www.tiktok.com/v2/auth/authorize/?"+query
-    print(url,flush=True)
+    if not resume:
+        print(url,flush=True)
+    if url_only:
+        return
     if open_browser:
         webbrowser.open(url)
     callback = urlsplit(getpass("Paste the full redirected URL (hidden): ").strip())
     params = parse_qs(callback.query)
-    if (callback[:3]!=urlsplit(uri)[:3] or not secrets.compare_digest(
-            params.get("state",[""])[0],state) or not params.get("code")):
+    expected = urlsplit(uri)
+    if (callback[:2]!=expected[:2] or (callback.path or "/")!=(expected.path or "/")
+            or len(params.get("state",[]))!=1 or len(params.get("code",[]))!=1
+            or "error" in params or not secrets.compare_digest(params["state"][0],state)):
         raise ValueError("Incorrect redirect, OAuth state or authorization code")
-    store(exchange(cfg,grant_type="authorization_code",code=params["code"][0],redirect_uri=uri))
+    tokens = exchange(cfg,grant_type="authorization_code",code=params["code"][0],redirect_uri=uri)
+    store(tokens)
+    STATE.unlink(missing_ok=True)
+    print("Saved tiktok_token.json locally.")
+    sync(cfg,tokens)
 
 
 def access(cfg,force=False):
@@ -80,4 +123,13 @@ def access(cfg,force=False):
 
 
 if __name__=="__main__":
-    authorize(open_browser=False)
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--sync",action="store_true")
+    modes.add_argument("--resume",action="store_true")
+    modes.add_argument("--url-only",action="store_true")
+    args = parser.parse_args()
+    if args.sync:
+        sync(config.load(generation=False),json.loads(TOKEN.read_text()))
+    else:
+        authorize(open_browser=False,resume=args.resume,url_only=args.url_only)
