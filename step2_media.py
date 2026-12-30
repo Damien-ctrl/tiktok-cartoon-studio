@@ -19,36 +19,14 @@ from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import database
 from config import VOICES
-from step1_story import cli, MIN_SECONDS, MAX_SECONDS
+from step1_story import cli, MIN_SECONDS, MAX_SECONDS, art_direction, STYLE
+import character_animator as rig
 
 SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
 FPS = 30
 HANDLE = 9
-SPACE_TIMEOUT = 180
-
-
-def request_clip(scene,image,work,name,timeout):
-    stop = time.monotonic()+timeout
-    spec = dict(space=name,prompt=scene["angle"]+". "+scene["motion"],
-                seconds=2,seed=scene["seed"])
-    env = {k:v for k,v in os.environ.items() if k.upper() in
-           {"PATH","SYSTEMROOT","WINDIR","TEMP","TMP","LANG","LOCALAPPDATA","VIRTUAL_ENV","HF_TOKEN"}}
-    env.update(HOME=str(work),USERPROFILE=str(work),HF_HOME=str(work/"hf"),
-               HF_HUB_DISABLE_IMPLICIT_TOKEN="1",GRADIO_ANALYTICS_ENABLED="False")
-    result = subprocess.run([sys.executable,str(Path(__file__).with_name("space_motion.py").resolve())],
-        input=json.dumps(spec),text=True,env=env,cwd=work,timeout=timeout,capture_output=True)
-    if result.returncode:
-        raise ValueError(result.stderr.strip().splitlines()[-1] if result.stderr.strip() else "Worker failed")
-    src = work/"response.mp4"
-    raw = subprocess.check_output(["ffmpeg","-v","error","-protocol_whitelist","file",
-        "-i",str(src),"-vf","fps=3,scale=32:32,format=gray","-frames:v","18",
-        "-f","rawvideo","-"],timeout=max(.01,min(8,stop-time.monotonic())))
-    if sum(sum(abs(a-b) for a,b in zip(raw[i-1024:i],raw[i:i+1024]))>1024
-           for i in range(1024,len(raw),1024))<3:
-        raise ValueError("Static or truncated video")
-    return src
 
 
 def cache_entry(scene):
@@ -56,98 +34,11 @@ def cache_entry(scene):
     return Path(".motion-cache")/hashlib.sha256(identity.encode()).hexdigest()
 
 
-def restore_clip(scene,image):
-    from space_motion import SPACES
-    entry = cache_entry(scene)
-    try:
-        meta = json.loads((entry/"source.json").read_text())
-        video = entry/"source.mp4"
-        if meta["provider"] not in SPACES or hashlib.sha256(video.read_bytes()).hexdigest()!=meta["sha256"]:
-            return
-        with Image.open(entry/"key.png") as im:
-            im.verify()
-        shutil.copyfile(entry/"key.png",image)
-        scene["resumed"] = meta["provider"]
-    except (OSError,ValueError,KeyError,TypeError):
-        return
-
-
-def checkpoint_clip(scene,image,src,name):
-    entry = cache_entry(scene)
-    entry.mkdir(parents=True,exist_ok=True)
-    shutil.copyfile(image,entry/"key.png")
-    shutil.copyfile(src,entry/"source.mp4")
-    (entry/"source.json").write_text(json.dumps(dict(provider=name,
-        sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
-    Path(".motion-progress").write_text("new clips")
-
-
-# Conservative quota reservations, not clip durations. None means unverified.
-# LTX asks for 60 XL seconds (120 quota seconds) even at 2 seconds.
-QUOTA_SECONDS = {"Lightricks/ltx-video-distilled":120,
-                 "prithivMLmods/Wan2.2-Fast":None,
-                 "DeepRat/LTX-Video-ZeroGPU-Optimized":None}
-
-
-def select_heroes(scenes):
-    climax = next((s for s in scenes[1:-1] if s.get("role")=="climax"),scenes[-2])
-    return {scenes[0]["number"],climax["number"],scenes[-1]["number"]}
-
-
-def motion_clip(scene,folder,mock,last,budget_state=None):
-    from space_motion import SPACES
-    from parallax import animate
-    image = folder/scene["image"]
-    dest = image.with_suffix(".mp4")
+def motion_clip(scene,folder,mock,last):
     frames = round(scene["seconds"]*FPS)+(0 if last else HANDLE)
-    scene.update(clip=dest.name,clip_frames=frames)
-    if budget_state is None:
-        budget_state = {"remaining":44,"blocked":False}
-    deadline = time.monotonic()+SPACE_TIMEOUT
-    restored = scene.get("resumed")
-    attempts = [(-1,restored)] if restored and not mock else []
-    if (not mock and scene.get("hero") and not budget_state["blocked"]
-            and os.getenv("HF_TOKEN") and scene["source"]=="classic"):
-        for name in SPACES:
-            charge = QUOTA_SECONDS.get(name)
-            if charge and charge<=min(14,budget_state["remaining"]):
-                attempts.append((0,name))
-                break
-        else:
-            print(f"Hero {scene['number']}: no verified Space within 14 quota seconds",flush=True)
-    for i,name in attempts:
-        budget = deadline-time.monotonic()-12
-        if budget<=0:
-            break
-        if i>=0:
-            budget_state["remaining"] -= QUOTA_SECONDS[name]
-        print(f"Shot {scene['number']} {'restoring' if i<0 else 'requesting'} {name}",flush=True)
-        with tempfile.TemporaryDirectory(dir=folder) as tmp:
-            work = Path(tmp)
-            shutil.copyfile(image,work/"key.png")
-            try:
-                src = cache_entry(scene)/"source.mp4" if i<0 else request_clip(scene,image,work,name,budget)
-                graph = ("scale=540:960:force_original_aspect_ratio=decrease,"
-                         "pad=540:960:(ow-iw)/2:(oh-ih)/2,setsar=1,"
-                         "minterpolate=fps=30:mi_mode=blend,scale=1080:1920:flags=lanczos")
-                subprocess.run(["ffmpeg","-v","error","-nostdin","-y","-stream_loop","-1",
-                    "-protocol_whitelist","file","-i",str(src),"-vf",graph,"-an","-frames:v",str(frames),
-                    "-c:v","libx264","-threads","2","-preset","veryfast","-crf","17","-pix_fmt","yuv420p",
-                    str(work/"clip.mp4")],check=True,timeout=max(.1,deadline-time.monotonic()))
-                (work/"clip.mp4").replace(dest)
-                if i>=0 and os.getenv("RESUME_MOTION")=="true":
-                    checkpoint_clip(scene,image,src,name)
-                scene["motion_source"] = name
-                return
-            except (OSError,ValueError,subprocess.SubprocessError) as exc:
-                message = str(exc).replace(os.getenv("HF_TOKEN") or "[unset]","[redacted]").replace("::",": :")
-                print(f"Shot {scene['number']} {name} {type(exc).__name__}: {message}",flush=True)
-                if any(k in message.lower() for k in ("quota","runs limit","rate limit")):
-                    budget_state["blocked"] = True
-                    print("ZeroGPU unavailable. Remaining shots use cached or local motion.",flush=True)
-                    break
-    animate(image,dest,scene,frames,mock)
-    scene["motion_source"] = "local-depth-parallax"
+    scene.update(clip=Path(scene["image"]).with_suffix(".mp4").name,
+                 clip_frames=frames,motion_source="procedural-rig")
+    rig.render(scene,folder,frames,mock)
 
 
 def placeholder(scene, dest):
@@ -192,10 +83,7 @@ def frame(scene,dest,cfg,mock):
                 if res.status_code in (404,414):
                     if compact or attempt==3:
                         raise RuntimeError(f"Classic keyframe unavailable (HTTP {res.status_code}). Keeping prior review.")
-                    # Retain the character description, camera and action on long-path errors.
-                    url = classic_url(" ".join((scene["prompt"].split("\n",1)[0][:180],
-                        scene.get("angle",""),scene.get("visual","")[:130],
-                        scene.get("motion","")[:90],"3D animated film still, vertical, no text")))
+                    url = classic_url(scene.get("background","lanterns")[:75]+" "+STYLE)
                     compact = True
                     print(f"Classic HTTP {res.status_code}, retrying compact prompt",flush=True)
                 elif res.status_code not in (408,429,500,502,503,504):
@@ -413,29 +301,27 @@ async def build(e,folder,cfg,mock):
             if voice==voices[-1]:
                 raise
             print("Retrying the complete first episode with the alternate Edge voice.")
-    heroes = select_heroes(e["scenes"])
-    budget_state = {"remaining":44,"blocked":False}
-    print("Hero scenes",sorted(heroes),"with a 14-second quota ceiling each",flush=True)
-    for scene in e["scenes"]:
-        scene["hero"] = scene["number"] in heroes
+    e["renderer"] = "rig-v1"
+    backgrounds = {}
+    for index,scene in enumerate(e["scenes"]):
+        art_direction(e,scene,index+1)
+        rig.layout(scene,index)
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
-        marker = base.with_suffix(".source")
-        if not mock and os.getenv("RESUME_MOTION")=="true":
-            restore_clip(scene,image)
-        if scene.get("resumed") or (marker.exists() and marker.read_text()=="classic" and image.exists()):
-            source = "classic"
+        if scene["prompt"] in backgrounds:
+            source,previous = backgrounds[scene["prompt"]]
+            shutil.copyfile(previous,image)
         else:
             if not mock and os.getenv("RESUME_MOTION")=="true":
                 source = await asyncio.to_thread(saved_frame,scene,image,cfg)
             else:
                 source = await asyncio.to_thread(frame,scene,image,cfg,mock)
-            marker.write_text(source)
+            backgrounds[scene["prompt"]] = source,image
         if source=="fallback":
-            raise RuntimeError("Classic keyframe unavailable. Cannot create real video.")
+            raise RuntimeError("Classic background unavailable. Review preserved.")
         scene.update(image=image.name,source=source,speech_overrun=False)
         if source in ("classic","mock"):
-            await asyncio.to_thread(motion_clip,scene,folder,mock,scene is e["scenes"][-1],budget_state)
+            await asyncio.to_thread(motion_clip,scene,folder,mock,scene is e["scenes"][-1])
             print(f'Shot {scene["number"]}: {scene["motion_source"]}',flush=True)
         if mock:
             with Image.open(image) as im:

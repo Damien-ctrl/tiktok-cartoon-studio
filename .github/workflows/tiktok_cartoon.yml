@@ -57,13 +57,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg fonts-liberation fonts-dejavu-core
           python -m pip install -r requirements.txt
-      - name: Restore narration, keyframes and motion clips
+      - name: Restore narration and backgrounds
         if: inputs.regenerate && inputs.audience == 'private'
         uses: actions/cache/restore@v4
         with:
           path: .motion-cache
-          key: motion-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: motion-v1-${{ hashFiles('tiktok_videos.db') }}-
+          key: rig-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: rig-v1-${{ hashFiles('tiktok_videos.db') }}-
       - name: Retrieve reviewed video
         if: inputs.review_run != '' && !inputs.regenerate
         uses: actions/download-artifact@v4
@@ -74,7 +74,6 @@ jobs:
           github-token: ${{ github.token }}
       - name: Prepare, reconcile or submit one approved episode
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           RESUME_MOTION: ${{ inputs.regenerate && inputs.audience == 'private' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
@@ -104,12 +103,12 @@ jobs:
           else
             python main.py
           fi
-      - name: Save narration, keyframes and clips after interrupted regeneration
+      - name: Save narration and backgrounds after interrupted regeneration
         if: failure() && inputs.regenerate && inputs.audience == 'private' && hashFiles('.motion-progress') != ''
         uses: actions/cache/save@v4
         with:
           path: .motion-cache
-          key: motion-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: rig-v1-${{ hashFiles('tiktok_videos.db') }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         id: review_upload
         if: always() && (!inputs.regenerate || success()) && inputs.review_run == '' && hashFiles('output/review.json') != ''

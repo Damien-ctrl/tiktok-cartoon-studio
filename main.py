@@ -54,7 +54,7 @@ def checkpoint():
 def media_present(folder):
     try:
         manifest = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
-        return manifest["status"]=="MEDIA_READY" and bool(manifest["scenes"]) and all(
+        return manifest["status"]=="MEDIA_READY" and manifest.get("renderer")=="rig-v1" and bool(manifest["scenes"]) and all(
             item.is_file() and item.stat().st_size>0
             for scene in manifest["scenes"]
             for item in (folder/scene["clip"],folder/scene["image"],folder/scene["voiceover"],
@@ -155,7 +155,7 @@ def offline(parts,recut=False):
                 assert step1_story.valid_beats(fixture["scenes"]) and 62<=fixture["duration"]<=95
                 assert fixture["scenes"][-1]["role"]=="cliffhanger"
                 assert fixture["voice"]=="en-US-AndrewNeural"
-                assert all(s["seed"]==17 and s["motion"] in s["prompt"] for s in fixture["scenes"])
+                assert all(s["seed"]==17 and s["emotion"] in step1_story.EMOTIONS and "no characters" in s["prompt"] for s in fixture["scenes"])
                 with database.connect(path) as conn:
                     update(conn,saved["id"],"READY",post_mode="private",account_id="offline",
                            artifact_run="previous",video_hash="old")

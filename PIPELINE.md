@@ -24,19 +24,18 @@ Pitch-preserving tempo adjustment fits any remaining overrun or short take
 to 62–95 seconds. Captions use the selected take's adjusted word timings.
 The creator account's upload duration limit still applies.
 
-Set HF_TOKEN in the ignored .env and repository secrets. Use only a free
-personal account. Only the opening, climax (penultimate by default) and
-ending may send a keyframe and motion prompt to a public ZeroGPU Space.
-Each has one attempt with a verified reservation of at most 14 quota seconds.
-LTX requests more even for two seconds. Unknown reservations are skipped.
-With the current model list, uncached clips are animated locally.
-Quota errors disable further requests in that episode. OpenCV estimates
-a foreground mask, fills the background and animates both layers, light
-and particles. This simulates depth and sway, without skeletal animation.
-A missing Classic keyframe still stops preparation. The editor outputs 30 fps,
-scales and pads to 1080x1920 and uses nine frames for a 0.3 s dissolve.
-Offline renders use animated synthetic keyframes and silent narration.
-Run python test_motion.py --dry-run --mock for authenticated adapter checks.
+Pollinations Classic receives an empty-background prompt. Matching plates are reused
+within the episode. No external video service or Hugging Face credential is required.
+The local character_animator module draws two human puppets on wide shots and
+one narrator on reaction shots. Clara's companion is a translucent memory of
+her mother. Clara carries the recipe book and then the envelope. Other stories
+use the alternate narrator palette. Character descriptions do not synthesize
+custom rigs. Motion is procedural and speech amplitude controls mouth opening,
+without phoneme recognition. Captions and the piano bed are added after rendering.
+Live clips are 1080x1920 at 30 fps with nine overlap frames. Mock scenes use
+540x960 proxies, silent narration and synthetic backgrounds for a 1080x1920 export.
+Use python test_motion.py --dry-run --mock to exercise the full-size rig
+with a timed, synthetic WAV, emotion states and blink intervals.
 
 ## Offline verification
 
@@ -63,7 +62,7 @@ See [TikTok Login Kit](https://developers.tiktok.com/doc/login-kit-web/) and
 TikTok restricts unaudited clients and may reject personal/internal uploader apps.
 This workflow is for noncommercial content only. Do not self-approve commercial posts with it.
 
-Configure the repository secrets from .env.example, including HF_TOKEN and PUBLISH_MODE.
+Configure the repository secrets from .env.example, including PUBLISH_MODE.
 Pollinations Classic uses no credentials. Requests are spaced at least 45 seconds apart.
 Pillow upscales 576×1024 source images to 1080×1920 locally. No paid image fallback.
 Add GH_PAT as an Actions repository secret. Use a fine-grained token limited to

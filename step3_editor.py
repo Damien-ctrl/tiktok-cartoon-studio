@@ -63,6 +63,10 @@ def render(folder, dest=OUTPUT):
     e = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
     if e["status"] not in ("MOCK","MEDIA_READY") or any(s["source"]=="fallback" for s in e["scenes"]):
         raise ValueError("Unapproved media or voice overrun")
+    if e.get("renderer")!="rig-v1" or any(
+        s.get("motion_source")!="procedural-rig" or s.get("framing")!=("wide" if i%2==0 else "reaction")
+        for i,s in enumerate(e["scenes"])):
+        raise ValueError("Rebuild media with the alternating character rig")
     args = ["ffmpeg","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     graph, streams, subs = [], [], [HEADER]
     frames = 0

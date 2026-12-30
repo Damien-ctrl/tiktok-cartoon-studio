@@ -1,132 +1,62 @@
-"""Offline regression checks for both full-resolution clip paths."""
-import os
-import asyncio
-from contextlib import chdir
+"""Offline rig and encoder regression test with a synthetic audio envelope."""
+import json
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
-from unittest.mock import Mock, patch
+import wave
 
-from PIL import Image, ImageDraw
+import cv2
+import numpy as np
+
+import character_animator as rig
 import step2_media as media
-import space_motion
-
-
-def first_shot_checkpoint(folder):
-    shot = dict(number=1,seed=7,prompt="fox in snow",source="classic",image="key.png",
-                hero=True,seconds=1,angle="wide",motion="fox hops")
-    def draw(scene,image,cfg,mock):
-        Image.new("RGB",media.SIZE,"orange").save(image)
-        return "classic"
-    with (chdir(folder), patch.dict(os.environ,RESUME_MOTION="true"),
-          patch.object(media,"edge_audio",return_value=(b"fixture",[[0,100,"Hello"]])) as speech,
-          patch.object(media,"frame",side_effect=draw) as frame,
-          patch.object(media,"request_clip",side_effect=ValueError("ZeroGPU quota exhausted")) as request):
-        for attempt in range(2):
-            work = folder/str(attempt)
-            work.mkdir()
-            assert asyncio.run(media.saved_take("Hello","Andrew","-4%"))[0]==b"fixture"
-            assert media.saved_frame(shot,work/shot["image"],{})=="classic"
-            if not attempt:
-                state = dict(remaining=44,blocked=False)
-                with (patch.dict(media.QUOTA_SECONDS,{space_motion.SPACES[0]:14}),
-                      patch("parallax.animate") as local):
-                    media.motion_clip(shot,work,False,False,state)
-                    media.motion_clip(shot,work,False,False,state)
-                    assert state["blocked"] and local.call_count==2
-                    assert shot["motion_source"]=="local-depth-parallax"
-                assert Path(".motion-progress").is_file()
-        assert speech.await_count==frame.call_count==request.call_count==1
-        asyncio.run(media.saved_take("Updated","Andrew","-4%"))
-        assert speech.await_count==2
-        print("PASS first-shot quota recovery and changed narration invalidation")
-
-
-def check_adapter(folder):
-    client = Mock()
-    client.handle_file.side_effect = str
-    api = client.Client.return_value
-    http = Mock()
-    http.get.return_value.json.return_value = dict(type="user",isPro=False,
-        runtime={"hardware":{"current":"zero-a10g"}})
-    downloaded = folder / "generated.mp4"
-    downloaded.write_bytes(b"adapter fixture")
-    api.predict.return_value = ({"video": str(downloaded)}, 17)
-    with patch.dict(sys.modules, gradio_client=client, requests=http), patch.object(Path, "cwd", return_value=folder):
-        space_motion.generate(dict(space=space_motion.SPACES[0], prompt="rain falls", seconds=3.2, seed=17))
-    assert client.Client.call_args.kwargs["hf_token"]=="fixture"
-    api.predict.assert_called_once_with(api_name="/image_to_video",
-        input_image_filepath=str(folder / "key.png"), mode="image-to-video",
-        prompt="rain falls", duration_ui=2, seed_ui=17,randomize_seed=False,height_ui=768,width_ui=448)
-    assert (folder / "response.mp4").read_bytes() == downloaded.read_bytes()
-    print("PASS simulated Gradio upload and download")
 
 
 def check(folder):
-    shot = dict(number=1, seconds=3, seed=17, angle="wide",visual="bridge", motion="rain falls",
-                image="frame.png", source="classic")
-    image = folder / shot["image"]
-    Image.new("RGB", media.SIZE, "#382958").save(image)
-    im = Image.open(image).convert("RGB")
-    ImageDraw.Draw(im).ellipse((280,360,800,1500),fill="orange")
-    im.save(image)
-    shot["hero"] = True
-    run = subprocess.run
-
-    def worker(cmd, **kwargs):
-        if "space_motion.py" not in str(cmd):
-            return run(cmd, **kwargs)
-        assert 0<kwargs["timeout"]<=180 and kwargs["env"]["HF_TOKEN"]=="fixture"
-        assert not {"GEMINI_API_KEY", "GH_TOKEN"}.intersection(kwargs["env"])
-        if busy:
-            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
-        work = kwargs["cwd"]
-        (work / "provider").write_text("synthetic")
-        return run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-                    "testsrc2=size=180x320:rate=24:duration=2", str(work / "response.mp4")],
-                   check=True)
-
-    for busy in (True, False):
-        with (patch.object(subprocess, "run", side_effect=worker),
-              patch.dict(media.QUOTA_SECONDS,{space_motion.SPACES[0]:14})):
-            media.motion_clip(shot,folder,False,False)
-        assert shot["motion_source"]==("local-depth-parallax" if busy else space_motion.SPACES[0])
-        clip = folder / shot["clip"]
-        info = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
-            "stream=width,height,nb_frames", "-of", "csv=p=0", str(clip)])
-        assert info.strip() == b"1080,1920,99", info
-        frames = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(clip),
-            "-vf", "fps=1,scale=90:160,format=gray", "-f", "rawvideo", "-"])
-        assert len(frames) >= 28800 and frames[:14400] != frames[14400:28800]
-        print("PASS", shot["motion_source"], info.strip().decode())
-
-
-def check_budget(folder):
-    scenes = [dict(number=n,image="frame.png",seconds=5,source="classic") for n in range(1,12)]
-    scenes[7]["role"] = "climax"
-    heroes = media.select_heroes(scenes)
-    assert heroes=={1,8,11}
-    for price,expected in [(120,0),(14,3)]:
-        state = dict(remaining=44,blocked=False)
-        with (patch.dict(media.QUOTA_SECONDS,{space_motion.SPACES[0]:price}),
-              patch.object(media,"request_clip",side_effect=ValueError("busy")) as req,
-              patch("parallax.animate") as local):
-            for s in scenes:
-                s["hero"] = s["number"] in heroes
-                media.motion_clip(s,folder,False,False,state)
-            assert req.call_count==expected and state["remaining"]==44-expected*price
-            assert local.call_count==11
-            if expected:
-                assert [call.args[0]["number"] for call in req.call_args_list]==[1,8,11]
-    print("PASS hard budget and hero selection")
+    scene = dict(number=1,seed=19,background="rainy city street at dusk",
+                 image="plate.png",voiceover="take.wav",variant=0,seconds=3,
+                 emotion="worried",prop="letter")
+    media.placeholder(scene,folder/scene["image"])
+    t = np.arange(144000)/48000
+    pcm = np.sin(t*2*np.pi*210)*np.select([t<1,t<2],[0,3500],14000)
+    with wave.open(str(folder/"take.wav"),"wb") as w:
+        w.setparams((1,2,48000,0,"NONE","NONE"))
+        w.writeframes(pcm.astype("<i2").tobytes())
+    levels = rig.envelope(folder/"take.wav",99)
+    assert levels[8]==levels[-1]==0 and .1<levels[45]<.5 and levels[75]>.9
+    gaps = np.diff(rig.blinks(17,45))
+    assert gaps.min()>=2.5 and gaps.max()<=4
+    def pose(level,emotion="worried",hits=()):
+        frame = np.zeros((960,540,3),np.uint8)
+        rig.actor(frame,270,400,2.5,1,level,emotion,hits)
+        return frame
+    assert len({pose(0,mood).tobytes() for mood in rig.EMOTIONS})==5
+    assert np.any(pose(0)[450:540]!=pose(1)[450:540])
+    assert np.any(pose(0)[355:440]!=pose(0,hits=[1])[355:440])
+    for i in range(2):
+        rig.layout(scene,i)
+        media.motion_clip(scene,folder,False,True)
+        path = folder/scene["clip"]
+        info = json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams",
+            "-of","json",str(path)]))["streams"][0]
+        assert (info["width"],info["height"],info["avg_frame_rate"],info["nb_frames"])==(
+            1080,1920,"30/1","90")
+        cap = cv2.VideoCapture(str(path))
+        try:
+            cap.set(cv2.CAP_PROP_POS_FRAMES,24)
+            ok,a = cap.read()
+            cap.set(cv2.CAP_PROP_POS_FRAMES,65)
+            ok2,b = cap.read()
+            assert ok and ok2 and np.mean(cv2.absdiff(a,b))>1
+        finally:
+            cap.release()
+        print("PASS",scene["framing"],"1080x1920 30fps")
+    print("PASS WAV response, five emotions, blinking and motion")
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] != ["--dry-run", "--mock"]:
+if __name__=="__main__":
+    if sys.argv[1:]!=["--dry-run","--mock"]:
         raise SystemExit("Use --dry-run --mock")
-    with patch.dict(os.environ,HF_TOKEN="fixture"), tempfile.TemporaryDirectory() as tmp:
-        check(Path(tmp))
-        check_budget(Path(tmp))
-        check_adapter(Path(tmp).resolve())
-        first_shot_checkpoint(Path(tmp).resolve())
+    with tempfile.TemporaryDirectory() as temp:
+        check(Path(temp))

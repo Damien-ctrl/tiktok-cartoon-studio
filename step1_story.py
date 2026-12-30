@@ -14,12 +14,33 @@ import database as db
 
 MIN_SECONDS, MAX_SECONDS = 62, 95
 
-STYLE = ("3D Pixar and Disney animation movie still, expressive large eyes, soft cinematic "
-         "volumetric lighting, vibrant warm color palette, vertical 9:16 composition, 8k render, no text")
+STYLE = ("flat 2D storybook illustration background, warm cinematic lighting, soft depth blur, "
+         "vibrant Studio Ghibli and Headspace style, vertical 9:16, no characters, no text")
+ANGLES = ("wide", "reaction")
+EMOTIONS = ("sad","worried","hopeful","surprised","warm_smile")
+SETS = ("cozy bakery with glowing brass lanterns, cinnamon jars and dark wooden shelves",
+        "rainy city street at dusk, amber shop windows", "cozy bedroom with a bedside lamp",
+        "starry hill above a sleeping town", "sunlit park with trees and wildflowers")
 
 
-ANGLES = ("extreme close-up on expressive eyes", "over-the-shoulder shot",
-          "wide cinematic establishing shot", "low-angle dramatic shot")
+def art_direction(e,s,i):
+    bakery = "Clara," in e["character_sheet"] or e.get("title")=="The Hidden Page"
+    if bakery:
+        if e.get("title")=="The Hidden Page":
+            s["prop"] = "letter" if i==len(e["scenes"]) else "book"
+        s["background"] = SETS[0]+", "+("midnight window" if i%2 else "close view of the oven")
+        emotions = ("surprised","sad","hopeful","worried","warm_smile","sad",
+                    "surprised","worried","hopeful","surprised","sad")
+        s["emotion"] = emotions[(i-1)%len(emotions)]
+    else:
+        if not isinstance(s.get("background"),str) or not s["background"].strip():
+            s["background"] = SETS[((i-1)//2)%len(SETS)]
+        if s.get("emotion") not in EMOTIONS:
+            s["emotion"] = EMOTIONS[(i-1)%5]
+    s.update(variant=0 if bakery else 1,angle=ANGLES[(i-1)%2],
+             prompt=s["background"].strip()+". "+STYLE)
+
+
 MOVES = ("Pipkin blinks as tears gather and turns toward the sound.",
          "Pipkin lifts a trembling paw and brushes snow off the bell.",
          "Pipkin runs across the bridge, coat flapping in the wind.",
@@ -79,7 +100,10 @@ premise (short canonical one-sentence summary), character_sheet (precise invaria
 face, clothing, colors, proportions and props), title, moral_theme, caption (short
 curiosity hook, no hashtags or part labels), hashtags (array of five unique #tags),
 outline (array of one detailed plot beat per episode including ending), scenes
-(array of {visual,motion,narration} strings). Use exactly one shot per supplied slot.
+(array of {visual,motion,narration,emotion,background} strings).
+Choose emotion from sad, worried, hopeful, surprised, warm_smile.
+Describe only the empty location and light in background. Keep adjacent locations coherent.
+Use human storytellers and one listening companion. Alternate wide interactions and reactions. Use exactly one shot per supplied slot.
 Add "role":"climax" to the one interior scene with the highest emotional stakes.
 Use the matching camera angle from angles. For visual, describe the opening pose,
 place and gaze. For motion, name the character, a concrete physical action, and
@@ -119,7 +143,7 @@ def generate(path, cfg, parts=None, mock=False):
         history = [json.loads(x[0])["premise"] for x in conn.execute(
             "SELECT script_json FROM episodes WHERE part_number=1")]
         context = dict(total_parts=n, part_number=p, seconds=times, visual_seed=seed,
-                       angles=[ANGLES[i%4] for i in range(len(times))],
+                       angles=[ANGLES[i%2] for i in range(len(times))],
                        canon=dict(row) if row else None, previous=prior,
                        excluded_premises=[] if row else history)
         e = mock_story(n,p,times) if mock else request_story(cfg,context)
@@ -174,7 +198,7 @@ def recut(e,cfg,mock):
     n,p = e["total_parts"],e["part_number"]
     times = timing(n)
     context = dict(original_episode=e,total_parts=n,part_number=p,seconds=times,
-                   angles=[ANGLES[i%4] for i in range(len(times))])
+                   angles=[ANGLES[i%2] for i in range(len(times))])
     for attempt in range(2):
         try:
             response = mock_story(n,p,times) if mock else request_story(cfg,context)
@@ -186,7 +210,7 @@ def recut(e,cfg,mock):
         if valid_beats(shots):
             break
         context["correction"] = "Return exactly eleven complete beats, each 14 to 15 words ending with punctuation."
-        context.update(seconds=[6]*11,angles=[ANGLES[i%4] for i in range(11)])
+        context.update(seconds=[6]*11,angles=[ANGLES[i%2] for i in range(11)])
     else:
         raise ValueError("No complete 11-12 scene narration. Prior review preserved.")
     times = [66/len(shots)]*len(shots)
@@ -209,9 +233,8 @@ def storyboard(e,times):
     for i,(s,d) in enumerate(zip(e["scenes"],times),1):
         if not s["visual"].strip() or not s["narration"].strip() or not s.get("motion","").strip():
             raise ValueError("Empty scene")
-        angle = ANGLES[(i-1)%4]
-        s.update(number=i, seconds=d, seed=seed, angle=angle,
-                 prompt=f'{e["character_sheet"]}\n{angle}. {s["visual"]} {s["motion"]}\n{STYLE}',
+        art_direction(e,s,i)
+        s.update(number=i, seconds=d, seed=seed,
                  overlay="",role="hook" if i==1 else "climax" if i==climax else "action")
     end = e["scenes"][-1]
     end["role"] = "cliffhanger" if p<n else "moral"
@@ -248,10 +271,10 @@ def cli(media=None):
             assert identity == lock and e["part_number"]==p and e["total_parts"]==n
             scenes = e["scenes"]
             assert 11<=len(scenes)<=12 and MIN_SECONDS<=e["duration"]<=MAX_SECONDS
-            assert all(5<=s["seconds"]<=9 and s["motion"] and s["angle"]==ANGLES[i%4]
+            assert all(5<=s["seconds"]<=9 and s["motion"] and s["angle"]==ANGLES[i%2]
                        for i,s in enumerate(scenes))
             assert scenes[0]["seconds"]>=5 and scenes[0]["role"]=="hook"
-            assert all(s["prompt"].startswith(e["character_sheet"]) and
+            assert all(s["prompt"].startswith(s["background"]) and
                        s["prompt"].endswith(STYLE) and s["seed"]==e["visual_seed"] for s in scenes)
             assert bool(scenes[-1]["overlay"]) == (p<n)
             if media:
