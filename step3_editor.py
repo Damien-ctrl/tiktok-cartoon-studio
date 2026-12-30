@@ -63,10 +63,10 @@ def render(folder, dest=OUTPUT):
     e = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
     if e["status"] not in ("MOCK","MEDIA_READY") or any(s["source"]=="fallback" for s in e["scenes"]):
         raise ValueError("Unapproved media or voice overrun")
-    if e.get("renderer")!="rig-v1" or any(
-        s.get("motion_source")!="procedural-rig" or s.get("framing")!=("wide" if i%2==0 else "reaction")
+    if not 18<=len(e["scenes"])<=22 or e.get("renderer")!="rig-v2" or any(
+        s.get("motion_source")!="procedural-rig" or s.get("framing")!=s.get("camera")
         for i,s in enumerate(e["scenes"])):
-        raise ValueError("Rebuild media with the alternating character rig")
+        raise ValueError("Rebuild media with 18 to 22 choreographed beats")
     args = ["ffmpeg","-nostdin","-y","-loglevel","error","-filter_complex_threads","2"]
     graph, streams, subs = [], [], [HEADER]
     frames = 0
@@ -76,6 +76,8 @@ def render(folder, dest=OUTPUT):
         # Conform each voice track to a frame boundary before assigning camera time.
         # Keep breathing space on short lines and speed up only genuine overruns.
         count = round(s["seconds"]*FPS)
+        if s["start_frame"]!=frames or s["end_frame"]!=frames+count:
+            raise ValueError("Action and narration clocks diverged")
         if s["clip_frames"]!=count+(HANDLE if i<len(e["scenes"])-1 else 0):
             raise ValueError("Incorrect overlap handle")
         if abs(duration-count/FPS)>.001:
@@ -92,7 +94,7 @@ def render(folder, dest=OUTPUT):
             f"atrim=end_sample={count*1600},asetpts=N/SR/TB[a{i}]"]
         if i:
             transition = "fade"
-            graph.append(f"[cut{i-1}][v{i}]xfade=transition={transition}:duration=0.3:"
+            graph.append(f"[cut{i-1}][v{i}]xfade=transition={transition}:duration={HANDLE/FPS:.8f}:"
                          f"offset={(frames-count)/FPS:.6f}[cut{i}]")
         else:
             graph.append("[v0]null[cut0]")
@@ -129,5 +131,12 @@ def render(folder, dest=OUTPUT):
     if abs(seconds-length)>.02:
         raise ValueError(f"Expected {length}s, got {seconds}s")
     tmp.replace(dest)
+    keys = ("number","parent_scene","narration","start_ticks","end_ticks","cue_ticks",
+            "start_frame","end_frame","cue_frame","action","prop","camera","emotion",
+            "speaker_side","secondary_character","secondary_emotion","detail")
+    timeline = [dict((k,beat[k]) for k in keys if k in beat) for beat in e["scenes"]]
+    dest.with_name("choreography.json").write_text(json.dumps(
+        dict(fps=FPS,ticks_per_second=10_000_000,beats=timeline),indent=2,ensure_ascii=False),
+        encoding="utf-8")
     print(f"ffprobe PASS 1080x1920 H.264 AAC 30fps {seconds:.3f}s",flush=True)
     return dest

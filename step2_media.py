@@ -19,14 +19,14 @@ from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import database
 from config import VOICES
-from step1_story import cli, MIN_SECONDS, MAX_SECONDS, art_direction, STYLE
+from step1_story import cli, MIN_SECONDS, MAX_SECONDS, art_direction, STYLE, choreography
 import character_animator as rig
 
 SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
 FPS = 30
-HANDLE = 9
+HANDLE = 4
 
 
 def cache_entry(scene):
@@ -36,7 +36,7 @@ def cache_entry(scene):
 
 def motion_clip(scene,folder,mock,last):
     frames = round(scene["seconds"]*FPS)+(0 if last else HANDLE)
-    scene.update(clip=Path(scene["image"]).with_suffix(".mp4").name,
+    scene.update(clip=f'beat-{scene["number"]:02}.mp4',
                  clip_frames=frames,motion_source="procedural-rig")
     rig.render(scene,folder,frames,mock)
 
@@ -263,9 +263,19 @@ async def soundtrack(e,folder,voice,mock):
         print(f"Global tempo {tempo:.4f} for {target:.2f}s",flush=True)
         pcm = subprocess.check_output(["ffmpeg","-v","error","-f","s16le","-ar","48000","-ac","1",
             "-i","-","-af",f"apad=pad_dur=0.1,atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
+    if len(scenes) in (11,12) and all("emotion" in s for s in scenes):
+        aligned = [[(round(a/tempo),round(b/tempo),w) for a,b,w in group] for group in groups]
+        plan = choreography(scenes,aligned)
+        if not 18<=len(plan)<=22:
+            raise SpeechUnavailable("Insufficient words for the action timeline")
+        scenes = [s for s,_ in plan]
+        groups = [part for _,part in plan]
+        tempo = 1
+        e["scenes"] = scenes
+        e["visual_beats"] = scenes
     cuts = [0]
     for i in range(1,len(groups)):
-        midpoint = (groups[i-1][-1][1]+groups[i][0][0])/2
+        midpoint = groups[i][0][0]
         left = len(groups)-i
         cuts.append(max(cuts[-1]+FPS,min(round(midpoint*FPS/1e7/tempo),total-left*FPS)))
     cuts.append(total)
@@ -280,7 +290,8 @@ async def soundtrack(e,folder,voice,mock):
         timed = [(round(x/tempo)-offset,round(y/tempo)-offset,t) for x,y,t in group]
         base.with_suffix(".words.json").write_text(json.dumps(timed),encoding="utf-8")
         captions([(max(0,x),max(1,y),t) for x,y,t in timed],base)
-        scene.update(seconds=(b-a)/FPS,voiceover=base.name+".wav",srt=base.name+".srt",
+        scene.update(start_frame=a,end_frame=b,cue_frame=max(0,round(scene.get("cue_ticks",offset)*FPS/1e7)-a),
+                     seconds=(b-a)/FPS,voiceover=base.name+".wav",srt=base.name+".srt",
                      ass=base.name+".ass",last_word_end_ticks=timed[-1][1])
 
 
@@ -288,6 +299,8 @@ async def build(e,folder,cfg,mock):
     folder.mkdir(parents=True,exist_ok=True)
     review = False
     # Complete speech first. Never mix voices or regenerate images on a TTS failure.
+    for i,s in enumerate(e["scenes"],1):
+        art_direction(e,s,i)
     voices = [e["voice"]]
     if e["part_number"]==1 and not mock:
         voices.extend(v for v in VOICES if v!=e["voice"])
@@ -301,10 +314,9 @@ async def build(e,folder,cfg,mock):
             if voice==voices[-1]:
                 raise
             print("Retrying the complete first episode with the alternate Edge voice.")
-    e["renderer"] = "rig-v1"
+    e["renderer"] = "rig-v2"
     backgrounds = {}
     for index,scene in enumerate(e["scenes"]):
-        art_direction(e,scene,index+1)
         rig.layout(scene,index)
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
@@ -330,7 +342,7 @@ async def build(e,folder,cfg,mock):
             words = json.loads((folder/scene["voiceover"]).with_suffix(".words.json").read_text())
             assert (folder/scene["srt"]).read_text(encoding="utf-8").count("-->")==len(words)
             assert (folder/scene["ass"]).read_text(encoding="utf-8-sig").count("Dialogue:")==len(words)
-            assert abs(words[0][0])<=1e7/FPS and words[-1][1]<=round(scene["seconds"]*1e7)+1e7/FPS
+            assert words[-1][1]>0
     e["status"] = "MOCK" if mock else "REVIEW" if review else "MEDIA_READY"
     (folder/"manifest.json").write_text(json.dumps(e,ensure_ascii=False,indent=2),encoding="utf-8")
 

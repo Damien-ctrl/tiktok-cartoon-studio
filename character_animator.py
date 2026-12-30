@@ -66,11 +66,85 @@ class Pen:
         self.line(color,w,*[(x+r*i/6,y+bend*(1-(i/6)**2)) for i in range(-6,7)])
 
 
-def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None):
+def ease(v):
+    v = min(1,max(0,v))
+    return v*v*(3-2*v)
+
+
+def draw_prop(p,name,t):
+    ink = "502d42"
+    if name=="glowing_lantern":
+        x,y = p.pt(0,6)
+        radius = max(1,round(p.s*82))
+        h,w = p.frame.shape[:2]
+        a,b,c,d = max(0,x-radius),min(w,x+radius),max(0,y-radius),min(h,y+radius)
+        if b>a and d>c:
+            yy,xx = np.ogrid[c:d,a:b]
+            halo = np.maximum(0,1-((xx-x)**2+(yy-y)**2)/radius**2)**2
+            patch = p.frame[c:d,a:b]
+            cv2.add(patch,(halo[:,:,None]*[98+9*sin(6*t),58,8]).astype(np.uint8),dst=patch)
+        p.arc(ink,4,0,-13,11,-16)
+        p.poly("ffbe44",(-16,-14),(16,-14),(13,23),(-13,23))
+        p.oval(0,6,9,14,"fff9af")
+        p.line(ink,4,(-16,-14),(-14,23),(14,23),(16,-14))
+        p.poly(ink,(-21,-13),(0,-26),(21,-13))
+    elif name=="umbrella":
+        p.line(ink,4,(0,0),(0,-184))
+        p.arc(ink,4,-7,-1,7,10)
+        p.poly("cd4263",(-132,-141),(-106,-179),(-54,-202),(0,-212),(54,-202),(106,-179),(132,-141))
+        p.poly("ff8963",(-59,-141),(-38,-186),(0,-212),(38,-186),(59,-141))
+        p.oval(0,-212,4,7,ink)
+    elif name=="flower":
+        p.line("246757",4,(0,15),(0,-28))
+        p.oval(8,-6,10,5,"4a9967")
+        for j in range(6):
+            p.oval(10*cos(j*pi/3),-30+10*sin(j*pi/3),7,7,"ff7591")
+        p.oval(0,-30,6,6,"ffdf60")
+    elif name=="small_puppy":
+        p.line("a34d32",8,(20,4),(31,-1),(34+8*sin(t*13),-15))
+        p.oval(0,3,23,22,"df9051")
+        p.oval(0,-16,22,20,"f6b568")
+        for side in (-1,1):
+            p.oval(side*19,-17,8,15,"904534")
+            p.oval(side*8,-18,3,4,ink)
+            p.oval(side*12,19,8,7,"fff0ca")
+        p.oval(0,-9,10,7,"fff0ca")
+        p.oval(0,-12,4,3,ink)
+        p.oval(0,-3,3,4,"ee6574")
+    elif name=="wooden_bench":
+        for side in (-1,1):
+            p.line(ink,10,(side*75,-60),(side*75,52))
+        for y in (-55,-31,0):
+            p.line("914537",20,(-98,y),(98,y))
+            p.line("da884a",14,(-98,y-2),(98,y-2))
+    elif name=="backpack":
+        p.arc(ink,6,0,-19,10,-17)
+        p.oval(0,-5,26,28,"225d6c")
+        p.poly("277d82",(-26,-6),(26,-6),(26,26),(-26,26))
+        p.line("ebae52",14,(-13,12),(13,12))
+    elif name=="gift_box":
+        p.poly("c9496a",(-25,-20),(25,-20),(25,20),(-25,20))
+        p.line("fb9161",8,(-26,-18),(26,-18))
+        p.line("ffe597",7,(0,-22),(0,20))
+        for side in (-1,1):
+            p.oval(side*8,-25,8,5,"ffe597")
+    elif name in ("letter","envelope_letter"):
+        p.poly("fff1c4",(-31,-19),(31,-19),(31,19),(-31,19))
+        p.line("c38852",2,(-31,-19),(0,3),(31,-19))
+        p.oval(0,3,6,6,"b9373b")
+
+
+def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None,
+          action="talking_gesture",progress=0,clock=0,detail=""):
     unit = frame.shape[1]/540
     phase = t*1.95+partner*2.1
     breath = sin(phase)
     turn = -1 if partner else 1
+    move = action in ("walking","running")
+    gait = clock*(12 if action=="running" else 7)
+    jump = max(0,sin(min(1,clock/.8)*pi)) if action=="jumping_joy" else 0
+    sit = action in ("sitting_alone","kneeling")
+    y += size*((54 if sit else 0)-65*jump-(abs(sin(gait))*8 if move else 0))
     body = Pen(frame,x*unit,(y+2*breath)*unit,size*unit)
     skin,shadow,hair,shine,shirt,apron = (
         ("d99468","ae5f50","45344d","876375","8ed6c1","276b71") if partner else
@@ -78,14 +152,32 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None)
         ("ad5b43","853d39","28213a","563858","ffcba0","cc4c56"))
     ink = "392136"
     # Pelvis, feet and independent shoulder/elbow/wrist chains.
+    if action=="sitting_alone":
+        draw_prop(Pen(frame,*body.pt(0,122),body.s),"wooden_bench",t)
     for side in (-1,1):
-        body.line("353557",33,(side*22,136),(side*29,210-2*breath))
-        body.oval(side*33,215-2*breath,23,11,ink)
-        body.oval(side*34,211-2*breath,22,8,shirt)
-    body.oval(0,105,57,72,shirt)
+        hip = (side*17,124)
+        knee,shoe = (side*24,167),(side*29,210-2*breath)
+        if move:
+            swing = side*sin(gait)
+            lift = max(0,side*cos(gait))
+            stride = 55 if action=="running" else 35
+            knee = (side*16+stride*.55*swing+15*lift,163-15*lift)
+            shoe = (side*15+stride*swing,210-32*lift-9*abs(swing))
+        elif sit:
+            knee,shoe = (side*45,117),(side*48,158)
+            if action=="kneeling" and side<0:
+                knee,shoe = (-23,158),(-66,157)
+        elif jump:
+            shoe = (side*47,210-jump*30)
+        body.line("353557",31,hip,knee)
+        body.line("454667",25,knee,shoe)
+        body.oval(shoe[0]+4,shoe[1]+6,21,10,ink)
+        body.oval(shoe[0]+4,shoe[1]+2,21,8,shirt)
+    body.oval(0,96 if sit else 105,57,52 if sit else 72,shirt)
     body.line(shadow,27,(0,37),(0,65))
-    body.poly(apron,(-49,158),(-31,61),(31,61),(49,158))
-    body.oval(0,155,49,10,apron)
+    hem = 125 if sit else 155
+    body.poly(apron,(-49,hem),(-31,61),(31,61),(49,hem))
+    body.oval(0,hem,49,10,apron)
     body.oval(0,125,26,17,"db7935" if not partner else "23485d")
     body.line(shirt,3,(-25,118),(25,118))
     for side in (-1,1):
@@ -96,29 +188,61 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None)
         elbow = (side*(56+11*lift),102-11*lift)
         angle = (.45+1.45*lift+.12*voice) if active else -.68+.16*breath
         hand = (elbow[0]+side*40*cos(angle),elbow[1]-42*sin(angle))
-        if prop and not active:
-            hand = (-35,114+3*breath)
+        if move:
+            elbow = (side*46-side*16*sin(gait),100)
+            hand = (side*40-side*39*sin(gait),84 if action=="running" else 121)
+        if active and action=="waving":
+            elbow,hand = (side*81,51),(side*(88+18*sin(clock*11)),8)
+        if active and action=="giving_object":
+            reach = sin(progress*pi)
+            elbow,hand = (side*65,92),(side*(62+42*reach),78-8*reach)
+        if active and action=="hugging":
+            elbow,hand = (side*63,87),(side*111,69)
+        if action=="jumping_joy":
+            elbow,hand = (side*70,45),(side*91,12-20*jump)
+        if action=="crying_tears" and active:
+            elbow,hand = (side*59,64),(side*36,30+5*sin(5*t))
+        if prop and prop!="none" and not active:
+            hand = (-78*turn,67) if prop=="umbrella" else (-36*turn,109+3*breath)
+            if prop=="small_puppy" and action=="hugging":
+                hand = (-4*turn,103-20*progress)
+            if detail=="shake":
+                hand = (-45+8*sin(18*t),94+9*cos(18*t))
+            elif detail in ("listen","tilt","read","draw"):
+                hand = (-55,114-48*ease(clock/.8))
+        if active and detail in ("trace","open","lift","dust","break"):
+            elbow = (49,95)
+            hand = (5-24*progress,88-12*sin(progress*pi))
+        elif active and detail=="taste":
+            elbow,hand = (54,87),(17,78-40*sin(pi*progress))
+            body.oval(*hand,15,12,"bf6935")
+            body.arc("ffdb91",3,*hand,10,-4)
+        elif active and detail=="ponder":
+            elbow,hand = (48,89),(19,55)
         body.line(shadow,27,(side*36,71),elbow,hand)
         body.line(shirt,25,(side*36,69),elbow,hand)
-        if prop and not active:
-            item = Pen(frame,*body.pt(hand[0]+18,hand[1]-13),size*unit,-.16+.045*breath)
-            if prop=="letter":
-                item.poly("ba633f",(-36,-22),(36,-22),(36,23),(-36,23))
-                item.poly("fff1c4",(-34,-20),(34,-20),(34,20),(-34,20))
-                item.line("d39962",2,(-34,-20),(0,4),(34,-20))
-                item.oval(0,3,6,6,"b9373b")
-            else:
-                item.poly("6a2933",(-25,-34),(25,-34),(25,34),(-25,34))
-                item.line("ffdb88",2,(-17,-31),(-17,31))
-                item.line("ffe6aa",4,(-19,30),(23,30))
-                item.poly("ffbe53",(4,-18),(8,-10),(15,-6),(8,-2),(4,6),(0,-2),(-8,-6),(0,-10))
+        if prop=="book" and not active:
+            angle = -.16+.045*breath+(.35*sin(17*t) if detail=="shake" else 0)
+            item = Pen(frame,*body.pt(hand[0]+18,hand[1]-13),size*unit,angle)
+            if detail in ("trace","open","lift","dust","break"):
+                span = 43*(ease(clock/.5) if detail=="open" else 1)
+                item.poly("ffe6aa",(23,-30),(23+span,-25),(23+span,30),(23,31))
+                for row in range(4):
+                    item.line("bc8258",1,(26,-14+row*8),(26+span*.7,-11+row*8))
+            item.poly("6a2933",(-25,-34),(25,-34),(25,34),(-25,34))
+            item.line("ffdb88",2,(-17,-31),(-17,31))
+            item.line("ffe6aa",4,(-19,30),(23,30))
+            item.poly("ffbe53",(4,-18),(8,-10),(15,-6),(8,-2),(4,6),(0,-2),(-8,-6),(0,-10))
+        if prop and prop not in ("book","none","wooden_bench") and not active:
+            draw_prop(Pen(frame,*body.pt(hand[0],hand[1]-12),body.s,-.08+.05*breath),prop,t)
         body.oval(*hand,12,14,skin)
         body.oval(hand[0]-side*9,hand[1]-5,5,7,skin)
         if active:
             body.line(skin,7,hand,(hand[0]+side*3,hand[1]-13-6*lift))
     nod = 2*breath+voice*3
     tilt = turn*(.036*sin(t*1.7)+.028*voice+(.085 if emotion=="sad" else -.025))
-    head = Pen(frame,(x+size*3*sin(phase*.65))*unit,(y+size*nod)*unit,size*unit,tilt)
+    look = ease(clock/.55) if action=="looking_back" else 0
+    head = Pen(frame,(x+size*(3*sin(phase*.65)-11*look))*unit,(y+size*nod)*unit,size*unit,tilt-.19*look)
     head.oval(0,-13,73,74,hair)
     if partner:
         for a in range(7):
@@ -138,7 +262,7 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None)
     head.poly(hair,(4,-51),(59,-45),(62,3),(49,-18))
     head.arc(shine,4,-24,-49,24,-8)
     blink = min([1.]+[min(1,abs(t-hit)/.105) for hit in hits])
-    gaze = turn*(4.4+1.8*sin(t*1.5))
+    gaze = turn*(4.4+1.8*sin(t*1.5)-10*look)
     for d in (-1,1):
         ex = d*26
         head.oval(d*38,23,12,6,"e88065" if skin=="ffbf8a" else shadow)
@@ -152,6 +276,8 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None)
             head.oval(ex+gaze-2,1,2.7,2.7,"ffffff")
         head.arc(ink,2.8,ex,3-height*.36,15,-height*.66 if height>3 else 3)
         by = -26 if emotion=="surprised" else -18
+        if action=="crying_tears":
+            by += 2*sin(24*t+d)
         slope = 5 if emotion in ("worried","sad") else -1
         head.line(hair,4,(ex-d*12,by-slope),(ex,by-3),(ex+d*11,by+slope))
         if partner:
@@ -169,12 +295,14 @@ def actor(frame,x,y,size,t,voice,emotion,hits,partner=False,variant=0,prop=None)
         head.oval(0,33+radius*.52,width*.58,radius*.32,"e87068")
         if smile>0:
             head.oval(0,33-radius*.55,width*.74,radius*.22,"fff9dd")
-    if emotion=="sad":
-        head.oval(35,19+14*((t*.38)%1),2.4,4,"9ce6ed")
+    if action=="crying_tears":
+        for side in (-1,1):
+            fall = ((clock*1.25+side*.23)%1)**2
+            head.oval(side*33,19+55*fall,3,5,"9ce6ed")
 
 
 def layout(scene, index):
-    scene["framing"] = "wide" if index%2==0 else "reaction"
+    scene["framing"] = scene.get("camera", "wide_two_shot" if index%2==0 else "closeup_emotion")
 
 
 def render(scene,folder,frames,mock):
@@ -187,7 +315,12 @@ def render(scene,folder,frames,mock):
     eyes = [blinks(seed+j,frames/FPS) for j in (0,137)]
     rng = np.random.default_rng(seed)
     particles = rng.random((75,4))
-    wide = scene["framing"]=="wide"
+    camera = scene["framing"]
+    wide = camera=="wide_two_shot"
+    action = scene.get("action","talking_gesture")
+    pair = scene.get("secondary_character",wide)
+    start = scene.get("cue_frame",0)/FPS
+    duration = max(.35,scene["seconds"]-start)
     prop = scene.get("prop")
     weather = scene["background"].lower()
     rainy = "rain" in weather
@@ -219,20 +352,47 @@ def render(scene,folder,frames,mock):
                         p.line("9bbcd2",1,(px,py),(px-4,py+15))
                     elif cos(t*2+ph*6)>.16:
                         p.oval(x*540+9*sin(t+ph*6),(y*960-13*t*z)%960,1+z,1+z,"ffe09c")
-                slide = max(0,1-t/.6)**3
-                leave = max(0,1-(frames-1-i)/16)**3
-                if wide:
-                    p.oval(270,727,252,26,"492b45")
-                    memory = frame.copy() if prop else None
-                    actor(frame,399+255*(slide+leave),434,1.25,t+.17,0,
-                          "hopeful" if t<1.8 else "warm_smile",eyes[1],True)
-                    if memory is not None:
-                        cv2.addWeighted(frame,.77,memory,.23,0,frame)
-                    actor(frame,139-250*(slide+leave),435,1.26,t,level,scene["emotion"],eyes[0],
-                          variant=scene["variant"],prop=prop)
-                else:
-                    actor(frame,265+16*sin(u*pi),405+14*u,2.58+.18*u,t,level,
-                          scene["emotion"],eyes[0],variant=scene["variant"],prop=prop)
+                clock = max(0,t-start)
+                progress = ease(clock/duration)
+                active = action if t>=start else "talking_gesture"
+                close = camera=="closeup_emotion"
+                scale = (1.73 if close and pair else 2.23 if close else 1.13 if wide else 1.51)*(1+.055*ease(u))
+                y = (385 if close else 706-218*scale)
+                dx = 0
+                if action in ("walking","running"):
+                    dx = (progress-.5)*(86 if pair else 220)
+                spacing = (70 if close else 104)*scale if pair else 0
+                if action=="hugging" and prop!="small_puppy":
+                    spacing -= 51*scale*ease(clock/.7)
+                x = 270-spacing+dx
+                other = 270+spacing+dx
+                if not close:
+                    for foot in ([x,other] if pair else [x]):
+                        p.oval(foot,712,76*scale,10*scale,"523750")
+                reverse = pair and scene.get("speaker_side")=="right"
+                if reverse:
+                    x,other = other,x
+                if pair:
+                    response = active if active in ("giving_object","hugging","walking","running") else "talking_gesture"
+                    actor(frame,other,y,scale,t+.17,0,scene.get("secondary_emotion","warm_smile"),
+                          eyes[1],not reverse,variant=scene["variant"],action=response,progress=progress,clock=clock)
+                held = None if action=="giving_object" else prop
+                if scene.get("book") and held=="none":
+                    held = "book"
+                actor(frame,x,y,scale,t,level,scene["emotion"],eyes[0],
+                      partner=reverse,variant=scene["variant"],prop=held,action=active,progress=progress,
+                      clock=clock,detail=scene.get("detail",""))
+                if action=="giving_object":
+                    owner = (1 if progress<.5 else -1)*(-1 if reverse else 1)
+                    reach = sin(progress*pi)
+                    px = 270+owner*(62+42*reach-104)*scale
+                    py = y+(78-8*reach)*scale
+                    draw_prop(Pen(frame,*p.pt(px,py-17*scale),scale*w/540),prop,t)
+                if active=="hugging" and prop!="small_puppy":
+                    for sign,color in ((1,"fff0cd"),(-1,"8ed6c1")):
+                        p.line(color,22*scale,(270+sign*spacing,y+64*scale),
+                               (270+sign*spacing*.38,y+99*scale),(270-sign*spacing*.75,y+80*scale))
+                        p.oval(270-sign*spacing*.75,y+80*scale,13,14,"ffc08c")
                 stream.write(frame.tobytes())
     if proc.returncode:
         raise RuntimeError("Rig animation encode failed")

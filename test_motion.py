@@ -11,12 +11,49 @@ import numpy as np
 
 import character_animator as rig
 import step2_media as media
+import step1_story as story
+
+
+def check_choreography():
+    lines = [
+        ("I walked beside the lantern", "then ran under the umbrella"),
+        ("A girl sat alone on a bench", "crying as her shoulders shook"),
+        ("I handed her a gift box", "and she hugged her friend"),
+        ("She waved with a flower", "then knelt beside a small puppy"),
+        ("I jumped for joy", "then looked back at the backpack"),
+        ("I whispered to my mother", "and offered her the letter"),
+    ]*2
+    scenes,groups = [],[]
+    now = 0
+    for i,clauses in enumerate(lines[:11]):
+        group = []
+        for clause in clauses:
+            tokens = clause.split()
+            for j,word in enumerate(tokens):
+                group.append((now+j*30000000//len(tokens),now+(j+1)*30000000//len(tokens),word))
+            now += 30000000
+        groups.append(group)
+        scenes.append(dict(emotion="hopeful",number=i+1))
+    beats = story.choreography(scenes,groups)
+    assert len(beats)==22 and [w for _,part in beats for w in part]==[w for g in groups for w in g]
+    assert {b["action"] for b,_ in beats}==set(story.ACTIONS)
+    assert {b["prop"] for b,_ in beats}==set(story.PROPS)
+    assert {b["camera"] for b,_ in beats}==set(story.CAMERAS)
+    assert beats[3][0]["speaker_side"]=="right" and beats[3][0]["secondary_character"]
+    for b,part in beats:
+        assert b["cue_ticks"] in {w[0] for w in part}
+        assert b["secondary_emotion"] in rig.EMOTIONS
+        frame = np.zeros((960,540,3),np.uint8)
+        rig.actor(frame,270,400,1.2,1,.2,b["emotion"],[],prop=b["prop"],
+                  action=b["action"],progress=.5,clock=.3)
+        rig.draw_prop(rig.Pen(frame,270,430,1),b["prop"],.6)
+    print("PASS 22 aligned beats, all actions, props and camera modes")
 
 
 def check(folder):
     scene = dict(number=1,seed=19,background="rainy city street at dusk",
                  image="plate.png",voiceover="take.wav",variant=0,seconds=3,
-                 emotion="worried",prop="letter")
+                 emotion="worried",prop="envelope_letter")
     media.placeholder(scene,folder/scene["image"])
     t = np.arange(144000)/48000
     pcm = np.sin(t*2*np.pi*210)*np.select([t<1,t<2],[0,3500],14000)
@@ -59,4 +96,5 @@ if __name__=="__main__":
     if sys.argv[1:]!=["--dry-run","--mock"]:
         raise SystemExit("Use --dry-run --mock")
     with tempfile.TemporaryDirectory() as temp:
+        check_choreography()
         check(Path(temp))

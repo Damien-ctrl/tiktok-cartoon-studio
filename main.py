@@ -54,7 +54,7 @@ def checkpoint():
 def media_present(folder):
     try:
         manifest = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))
-        return manifest["status"]=="MEDIA_READY" and manifest.get("renderer")=="rig-v1" and bool(manifest["scenes"]) and all(
+        return manifest["status"]=="MEDIA_READY" and manifest.get("renderer")=="rig-v2" and bool(manifest["scenes"]) and all(
             item.is_file() and item.stat().st_size>0
             for scene in manifest["scenes"]
             for item in (folder/scene["clip"],folder/scene["image"],folder/scene["voiceover"],
@@ -152,7 +152,7 @@ def offline(parts,recut=False):
                                scenes=[dict(narration="Mom's book hid secrets.")]*24)
                 with patch.object(step1_story,"request_story",side_effect=AssertionError("Unexpected API call")):
                     step1_story.recut(fixture,{},False)
-                assert step1_story.valid_beats(fixture["scenes"]) and 62<=fixture["duration"]<=95
+                assert step1_story.valid_beats(fixture["scenes"]) and 62<=fixture["duration"]<=80
                 assert fixture["scenes"][-1]["role"]=="cliffhanger"
                 assert fixture["voice"]=="en-US-AndrewNeural"
                 assert all(s["seed"]==17 and s["emotion"] in step1_story.EMOTIONS and "no characters" in s["prompt"] for s in fixture["scenes"])
@@ -167,7 +167,7 @@ def offline(parts,recut=False):
                     assert fresh["status"]=="READY" and fresh["video_hash"]==review["sha256"]
                     assert fresh["id"]==saved["id"] and not api.received and not fresh["tiktok_publish_id"]
                     result = json.loads(fresh["script_json"])
-                    assert 11<=len(result["scenes"])<=12 and 62<=result["duration"]<=95
+                    assert 11<=len(result["scenes"])<=12 and 62<=result["duration"]<=80
                     assert all(s["motion"] and s["angle"] for s in result["scenes"])
                     def words(script):
                         return " ".join(s["narration"] for s in script["scenes"]).split()

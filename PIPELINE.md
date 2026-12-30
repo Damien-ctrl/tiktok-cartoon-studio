@@ -18,21 +18,24 @@ The -20 dB setting is gain on the bed, not measured relative loudness.
 
 ## Motion
 
-The editor aligns 11 or 12 complete beats to a continuous Edge recording.
-It starts at -4% and retries takes over 95 seconds at up to +6%.
+The editor aligns 11 or 12 complete sentences to a continuous Edge recording.
+It starts at -4% and retries takes over 80 seconds at up to +6%.
 Pitch-preserving tempo adjustment fits any remaining overrun or short take
-to 62–95 seconds. Captions use the selected take's adjusted word timings.
+to 62–80 seconds. Captions use the selected take's adjusted word timings.
 The creator account's upload duration limit still applies.
 
 Pollinations Classic receives an empty-background prompt. Matching plates are reused
 within the episode. No external video service or Hugging Face credential is required.
-The local character_animator module draws two human puppets on wide shots and
-one narrator on reaction shots. Clara's companion is a translucent memory of
-her mother. Clara carries the recipe book and then the envelope. Other stories
+The planner divides the recording into 18–22 action beats at word boundaries.
+The review includes choreography.json with absolute word and cue times in
+100 ns ticks, absolute start and exclusive end frames, and a relative cue frame.
+The local character_animator module poses a narrator and a second puppet
+using scene tags, English word cues and authored gestures for Clara.
+Clara carries the recipe book and then the envelope. Other stories
 use the alternate narrator palette. Character descriptions do not synthesize
 custom rigs. Motion is procedural and speech amplitude controls mouth opening,
 without phoneme recognition. Captions and the piano bed are added after rendering.
-Live clips are 1080x1920 at 30 fps with nine overlap frames. Mock scenes use
+Live clips are 1080x1920 at 30 fps with four overlap frames. Mock scenes use
 540x960 proxies, silent narration and synthetic backgrounds for a 1080x1920 export.
 Use python test_motion.py --dry-run --mock to exercise the full-size rig
 with a timed, synthetic WAV, emotion states and blink intervals.
