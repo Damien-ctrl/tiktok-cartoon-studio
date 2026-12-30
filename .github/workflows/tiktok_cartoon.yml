@@ -64,7 +64,6 @@ jobs:
       - name: Prepare, reconcile or submit one approved episode
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          POLLINATIONS_API_KEY: ${{ secrets.POLLINATIONS_API_KEY }}
           TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
@@ -78,6 +77,10 @@ jobs:
           CAPTION: ${{ inputs.caption }}
           CONSENT: ${{ inputs.consent }}
         run: |
+          if [[ "$AUDIENCE" == private && "$PUBLISH_MODE" != private ]]; then
+            echo "Private dispatch requires private mode"
+            exit 1
+          fi
           if [[ -n "$RUN_ID" || -n "$APPROVAL" ]]; then
             [[ "$RUN_ID" =~ ^[0-9]+$ && "$APPROVAL" =~ ^[a-f0-9]{64}$ && "$CONSENT" == true ]] || exit 2
             python main.py --approve "$APPROVAL" --mode "$AUDIENCE" --caption "$CAPTION" --consent

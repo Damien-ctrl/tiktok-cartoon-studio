@@ -6,7 +6,7 @@ import json
 import time
 import wave
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
@@ -14,6 +14,8 @@ import database
 from step1_story import cli
 
 SIZE = (1080,1920)
+CLASSIC = "https://image.pollinations.ai/prompt/"
+_next_request = 0.0
 
 
 def placeholder(scene, dest):
@@ -29,34 +31,31 @@ def placeholder(scene, dest):
 
 
 def frame(scene,dest,cfg,mock):
+    global _next_request
     if mock:
         placeholder(scene,dest)
         return "mock"
     import requests
-    base = cfg["POLLINATIONS_URL"]
-    parsed = urlsplit(base)
-    if (parsed.scheme!="https" or parsed.netloc not in ("pollinations.ai","gen.pollinations.ai")
-            or "{encoded_prompt}" not in parsed.path or parsed.query or parsed.fragment):
-        raise ValueError("Expected an HTTPS Pollinations path with {encoded_prompt}")
-    url = base.replace("{encoded_prompt}",quote(scene["prompt"],safe=""))
-    headers = {}
-    if cfg.get("POLLINATIONS_API_KEY"):
-        headers["Authorization"] = "Bearer "+cfg["POLLINATIONS_API_KEY"]
-    params = dict(width=1080,height=1920,nologo="true",seed=scene["seed"])
+    url = CLASSIC + quote(scene["prompt"],safe="")
+    params = dict(width=576,height=1024,nologo="true",seed=scene["seed"])
     for attempt in range(4):
+        delay = _next_request - time.monotonic()
+        if delay>0:
+            time.sleep(delay)
+        _next_request = time.monotonic()+46
         try:
-            with requests.get(url,headers=headers,params=params,timeout=(10,90),
+            with requests.get(url,params=params,timeout=(10,90),
                               allow_redirects=False) as res:
                 if res.status_code==200:
                     with Image.open(io.BytesIO(res.content)) as im:
                         ImageOps.fit(im.convert("RGB"),SIZE,method=Image.Resampling.LANCZOS).save(dest)
-                    return "pollinations"
+                    return "classic"
                 if res.status_code not in (408,429,500,502,503,504):
                     raise RuntimeError(f"Pollinations returned {res.status_code}. Check access.")
         except (requests.Timeout,requests.ConnectionError,UnidentifiedImageError):
             pass
         if attempt < 3:
-            time.sleep(2**attempt)
+            _next_request += 2**attempt
     placeholder(scene,dest)
     return "fallback"
 
@@ -137,8 +136,8 @@ async def build(e,folder,cfg,mock):
         base = folder / f'scene-{scene["number"]:02}'
         image = base.with_suffix(".png")
         marker = base.with_suffix(".source")
-        if marker.exists() and marker.read_text()=="pollinations" and image.exists():
-            source = "pollinations"
+        if marker.exists() and marker.read_text()=="classic" and image.exists():
+            source = "classic"
         else:
             source = await asyncio.to_thread(frame,scene,image,cfg,mock)
             marker.write_text(source)
@@ -208,16 +207,28 @@ def check_busy(scene,folder):
     from unittest.mock import MagicMock, patch
     fake = MagicMock()
     fake.get.return_value.__enter__.return_value.status_code = 503
-    cfg = {"POLLINATIONS_URL":"https://pollinations.ai/image/{encoded_prompt}"}
+    cfg = {}
     dest = folder/"fallback.png"
-    with patch.dict("sys.modules",{"requests":fake}), patch.object(time,"sleep") as sleep:
+    with patch.dict("sys.modules",{"requests":fake}), patch.object(time,"sleep") as sleep, \
+            patch.object(time,"monotonic",return_value=100), patch(__name__+"._next_request",0):
         source = frame(scene,dest,cfg,False)
         assert source=="fallback" and fake.get.call_count==4
-        assert [call.args[0] for call in sleep.call_args_list]==[1,2,4]
+        assert [call.args[0] for call in sleep.call_args_list]==[47,48,50]
         assert fake.get.call_args.kwargs["params"]["seed"]==scene["seed"]
         with Image.open(dest) as im:
             assert im.size==SIZE
-    print("PASS simulated HTTP 503 backoff and Pillow fallback")
+        response = fake.get.return_value.__enter__.return_value
+        response.status_code = 200
+        buf = io.BytesIO()
+        Image.new("RGB",(576,1024),"orange").save(buf,"PNG")
+        response.content = buf.getvalue()
+        assert frame(scene,dest,cfg,False)=="classic"
+        assert sleep.call_args.args==(46,)
+        assert fake.get.call_args.args[0].startswith(CLASSIC)
+        assert "headers" not in fake.get.call_args.kwargs
+        with Image.open(dest) as im:
+            assert im.size==SIZE and im.getpixel((0,0))==(255,165,0)
+    print("PASS Classic spacing, retry, fallback and local 1080x1920 upscale")
 
 
 if __name__=="__main__":

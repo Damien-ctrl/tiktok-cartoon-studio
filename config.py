@@ -15,14 +15,12 @@ def load(*, generation=True):
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
     names = ("GEMINI_API_KEY", "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
-             "TIKTOK_ACCESS_TOKEN", "TIKTOK_REFRESH_TOKEN", "POLLINATIONS_API_KEY",
+             "TIKTOK_ACCESS_TOKEN", "TIKTOK_REFRESH_TOKEN",
              "TIKTOK_REDIRECT_URI")
     cfg = {key: os.getenv(key, "").strip() for key in names}
     cfg["TIKTOK_REDIRECT_URI"] = cfg["TIKTOK_REDIRECT_URI"] or REDIRECT_URI
     cfg["PUBLISH_MODE"] = os.getenv("PUBLISH_MODE", "private").strip().lower()
     cfg["VOICE"] = os.getenv("VOICE", VOICES[0])
-    cfg["POLLINATIONS_URL"] = os.getenv("POLLINATIONS_URL",
-                                        "https://gen.pollinations.ai/image/{encoded_prompt}")
     if cfg["PUBLISH_MODE"] not in ("public", "private", "draft"):
         raise ValueError("Invalid PUBLISH_MODE")
     if cfg["VOICE"] not in VOICES:

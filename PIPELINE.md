@@ -31,7 +31,9 @@ TikTok restricts unaudited clients and may reject personal/internal uploader app
 This workflow is for noncommercial content only. Do not self-approve commercial posts with it.
 
 Configure the six requested GitHub secrets from .env.example, including PUBLISH_MODE.
-For Pollinations, add POLLINATIONS_API_KEY if needed. Add TIKTOK_ROTATION_PAT with
+Pollinations Classic uses no credentials. Requests are spaced at least 45 seconds apart.
+Pillow upscales 576×1024 source images to 1080×1920 locally. No paid image fallback.
+Add TIKTOK_ROTATION_PAT with
 repository secrets write access only for automatic GitHub secret rotation.
 Without that credential the hosted job stops when refresh is required. Never commit tokens.
 Check free-only service access, usage rights, Actions minutes, storage and provider billing controls
