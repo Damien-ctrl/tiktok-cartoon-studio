@@ -12,6 +12,14 @@ FPS = 30
 EMOTIONS = ("sad","worried","hopeful","surprised","warm_smile")
 
 
+SILENCE_RMS = 65  # mono PCM16 units
+
+
+def lip_levels(speaker, level):
+    return (level if speaker=="protagonist" else 0,
+            level if speaker=="secondary" else 0)
+
+
 def envelope(path, frames):
     with wave.open(str(path),"rb") as wav:
         if wav.getsampwidth()!=2 or wav.getframerate()!=48000 or wav.getnchannels()!=1:
@@ -20,8 +28,9 @@ def envelope(path, frames):
     pcm = np.zeros(frames*1600,np.float32)
     pcm[:min(len(samples),len(pcm))] = samples[:len(pcm)]
     rms = np.sqrt(np.mean(pcm.reshape(frames,1600)**2,axis=1))
-    level = np.clip((rms-65)/max(200,np.percentile(rms,92)),0,1)
-    return np.convolve(level,[.18,.56,.26],"full")[1:frames+1]
+    level = np.clip((rms-SILENCE_RMS)/max(200,np.percentile(rms,92)),0,1)
+    smooth = np.convolve(level,[.18,.56,.26],"full")[1:frames+1]
+    return np.where(rms>SILENCE_RMS,smooth,0)
 
 
 def blinks(seed,duration):
@@ -342,7 +351,12 @@ def render(scene,folder,frames,mock):
     w,h = (540,960) if mock else (1080,1920)
     with Image.open(folder/scene["image"]) as im:
         bg = cv2.GaussianBlur(np.array(im.convert("RGB").resize((w,h))),(0,0),w/420)
+    speaker = scene.get("speaker","narrator")
     levels = envelope(folder/scene["voiceover"],frames)
+    # Transition handles and adjacent narration never drive the mouth.
+    if "start_frame" in scene and "start_ticks" in scene and "end_ticks" in scene:
+        ticks = (scene["start_frame"]+np.arange(frames)+.5)*1e7/FPS
+        levels[(ticks<scene["start_ticks"]) | (ticks>=scene["end_ticks"])] = 0
     seed = scene["seed"]+scene["number"]
     eyes = [blinks(seed+j,frames/FPS) for j in (0,137)]
     rng = np.random.default_rng(seed)
@@ -350,7 +364,7 @@ def render(scene,folder,frames,mock):
     camera = scene["framing"]
     wide = camera=="wide_two_shot"
     action = scene.get("action","talking_gesture")
-    pair = scene.get("secondary_character",wide)
+    pair = speaker=="secondary" or scene.get("secondary_character",wide)
     start = scene.get("cue_frame",0)/FPS
     duration = max(.35,scene["seconds"]-start)
     prop = scene.get("prop")
@@ -413,16 +427,18 @@ def render(scene,folder,frames,mock):
                     for foot in ([x,other] if pair else [x]):
                         p.oval(foot,712,76*scale,10*scale,"523750")
                 reverse = pair and scene.get("speaker_side")=="right"
+                primary_voice,secondary_voice = lip_levels(speaker,level)
                 if reverse:
                     x,other = other,x
+                    primary_voice,secondary_voice = secondary_voice,primary_voice
                 if pair:
                     response = active if active in ("giving_object","hugging","walking","running") else "talking_gesture"
-                    actor(frame,other,y,scale,t+.17,0,scene.get("secondary_emotion","warm_smile"),
+                    actor(frame,other,y,scale,t+.17,secondary_voice,scene.get("secondary_emotion","warm_smile"),
                           eyes[1],not reverse,variant=scene["variant"],action=response,progress=progress,clock=clock)
                 held = None if action=="giving_object" else prop
                 if scene.get("book") and held=="none":
                     held = "book"
-                actor(frame,x,y,scale,t,level,scene["emotion"],eyes[0],
+                actor(frame,x,y,scale,t,primary_voice,scene["emotion"],eyes[0],
                       partner=reverse,variant=scene["variant"],prop=held,action=active,progress=progress,
                       clock=clock,detail=scene.get("detail",""))
                 if action=="giving_object":

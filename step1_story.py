@@ -38,11 +38,31 @@ PERSON = r"\b(mom|dad|mother|father|parents?|friends?|strangers?|child|girl|boy|
 def choreography(scenes,groups):
     """Use the same planner with estimated words and with actual Edge boundaries."""
     count = min(22,len(groups)*2)
-    split = set(sorted(range(len(groups)),key=lambda i:groups[i][-1][1]-groups[i][0][0],
+    def priority(i):
+        tags = scenes[i].get("beats")
+        roles = {t.get("speaker","narrator") for t in tags if isinstance(t,dict)
+                 and isinstance(t.get("speaker","narrator"),str)} if isinstance(tags,list) else set()
+        return len(roles)>1,groups[i][-1][1]-groups[i][0][0]
+    split = set(sorted(range(len(groups)),key=priority,
                        reverse=True)[:count-len(groups)])
     beats = []
     previous = "none"
     for index,(s,words) in enumerate(zip(scenes,groups)):
+        tags = s.get("beats")
+        tags = tags if isinstance(tags,list) else []
+        def role(tag):
+            value = tag.get("speaker",s.get("speaker")) if isinstance(tag,dict) else None
+            return value if value in ("protagonist","secondary") else "narrator"
+        def normalized(text):
+            return "".join(c for c in str(text).casefold() if c.isalnum())
+        # Edge can strip punctuation and split contractions. Locate the actual
+        # change of speaker before considering a camera-friendly midpoint.
+        boundary = None
+        if len(tags)==2 and all(isinstance(t,dict) for t in tags):
+            first,second = (normalized(t.get("text","")) for t in tags)
+            tokens = [normalized(w[2]) for w in words]
+            if first and second and first+second=="".join(tokens):
+                boundary = next((i for i in range(1,len(words)) if "".join(tokens[:i])==first),None)
         parts = [words]
         if index in split and len(words)>=4:
             mid = (words[0][0]+words[-1][1])/2
@@ -52,7 +72,7 @@ def choreography(scenes,groups):
                 clause = words[i][2].lower() in ("and","but","when","then","while","as")
                 verb = any(re.fullmatch(pattern,words[i][2],re.I) for pattern in ACTIONS.values())
                 return abs(words[i][0]-mid)-min(pause,span*.08)-span*.12*clause-span*.06*verb
-            cut = min(range(2,len(words)-1),key=cost)
+            cut = boundary or min(range(2,len(words)-1),key=cost)
             parts = [words[:cut],words[cut:]]
         subject = "left"
         for j,part in enumerate(parts):
@@ -64,8 +84,11 @@ def choreography(scenes,groups):
                 subject = "left"
             def find(pattern):
                 return re.search(r"\b(?:"+pattern+r")\b",line,re.I)
-            tags = s.get("beats")
-            tag = tags[j] if isinstance(tags,list) and j<len(tags) and isinstance(tags[j],dict) else {}
+            tag = tags[j] if j<len(tags) and isinstance(tags[j],dict) else {}
+            speaker = role(tag)
+            if len(tags)==2 and role(tags[0])!=role(tags[1]) and (
+                    len(parts)==1 or (any("text" in t for t in tags if isinstance(t,dict)) and not boundary)):
+                speaker = "narrator"
             action = next((k for k,v in ACTIONS.items() if find(v)),None)
             if not action:
                 action = tag.get("action")
@@ -95,7 +118,7 @@ def choreography(scenes,groups):
                 prop = "envelope_letter"
             if prop!="none":
                 previous = prop
-            pair = bool(subject=="right" or re.search(PERSON,line,re.I) or tag.get("secondary_character") is True
+            pair = bool(speaker=="secondary" or subject=="right" or re.search(PERSON,line,re.I) or tag.get("secondary_character") is True
                         or action in ("giving_object","hugging"))
             emotion = {"crying_tears":"sad","jumping_joy":"warm_smile",
                        "hugging":"warm_smile","giving_object":"hopeful"}.get(action,s["emotion"])
@@ -114,7 +137,7 @@ def choreography(scenes,groups):
                 secondary = "worried" if emotion=="sad" else "warm_smile"
             beat = dict(s,number=len(beats)+1,parent_scene=index+1,narration=line,
                         detail=detail,
-                        speaker_side=subject,
+                        speaker_side=subject,speaker=speaker,
                         action=action,prop=prop,camera=camera,emotion=emotion,
                         secondary_character=pair,secondary_emotion=secondary,
                         start_ticks=part[0][0],end_ticks=part[-1][1],cue_ticks=part[cue][0])
@@ -221,6 +244,11 @@ Plan for 62 to 80 seconds of continuous narration. Each scene has two connected 
 Include a beats array in each scene with one tag object per clause. Use one concrete
 visible action per clause. Set action, prop, camera, secondary_character (boolean)
 and secondary_emotion using the supplied vocabulary. Include any person mentioned.
+Each beat must include text (its exact clause copied from narration) and speaker.
+Use speaker "narrator" for description, thoughts, reported speech and first-person
+storytelling. Only use "protagonist" or "secondary" for words actually spoken
+aloud by that character. Keep attribution outside dialogue in a narrator beat.
+Use two similarly long clauses with one speaker each, together matching narration.
 Write one complete emotional sentence per scene, 14 to 20 words, preferably 14 to 16.
 Connect beats like one continuous bedtime story. No fragments, headings, digits or abbreviations.
 Open with an emotional surprise. Each motion includes an expressive physical action and gentle camera movement.

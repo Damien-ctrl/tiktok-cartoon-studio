@@ -28,7 +28,7 @@ CLASSIC = "https://image.pollinations.ai/prompt/"
 _next_request = 0.0
 FPS = 30
 HANDLE = 4
-RENDERER = "storybook-v3"
+RENDERER = "storybook-v4"
 
 
 def direct_beat(s):

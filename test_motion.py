@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import wave
+from unittest.mock import patch
 
 import cv2
 import numpy as np
@@ -35,6 +36,15 @@ def check_choreography():
         groups.append(group)
         scenes.append(dict(emotion="hopeful",number=i+1))
     beats = story.choreography(scenes,groups)
+    assert all(b["speaker"]=="narrator" for b,_ in beats)
+    line = "She whispered please stay here beside me"
+    spoken = [(i*100,(i+1)*100,w) for i,w in enumerate(line.split())]
+    for role in ("protagonist","secondary"):
+        scene = dict(emotion="worried",beats=[dict(speaker="narrator",text="She whispered,"),
+                    dict(speaker=role,text="“Please stay here beside me.”")])
+        (intro,_),(reply,_) = story.choreography([scene],[spoken])
+        assert intro["speaker"]=="narrator" and reply["speaker"]==role
+        assert reply["start_ticks"]==200 and reply["secondary_character"]
     assert len(beats)==22 and [w for _,part in beats for w in part]==[w for g in groups for w in g]
     assert {b["action"] for b,_ in beats}==set(story.ACTIONS)
     assert {b["prop"] for b,_ in beats}==set(story.PROPS)
@@ -57,10 +67,27 @@ def check(folder):
     media.placeholder(scene,folder/scene["image"])
     t = np.arange(144000)/48000
     pcm = np.sin(t*2*np.pi*210)*np.select([t<1,t<2],[0,3500],14000)
+    pcm[70*1600:71*1600] = 40
     with wave.open(str(folder/"take.wav"),"wb") as w:
         w.setparams((1,2,48000,0,"NONE","NONE"))
         w.writeframes(pcm.astype("<i2").tobytes())
     levels = rig.envelope(folder/"take.wav",99)
+    assert levels[69]>.1 and levels[70]==0 and levels[71]>.1
+    for role in ("narrator","protagonist","secondary"):
+        for side in ("left","right"):
+            calls = []
+            def capture(frame,x,y,size,t,voice,emotion,hits,partner=False,**kwargs):
+                calls.append((partner,voice))
+            trial = dict(scene,speaker=role,speaker_side=side,secondary_character=True,
+                         framing="wide_two_shot",clip="trial.mp4")
+            with patch.object(rig,"actor",capture):
+                rig.render(trial,folder,72,True)
+            assert len(calls)==144
+            for i in (0,69,70,71):
+                voices = dict(calls[2*i:2*i+2])
+                for partner,name in enumerate(("protagonist","secondary")):
+                    assert (voices[partner]>0)==(role==name and i in (69,71))
+    print("PASS narration, dialogue on both sides and one-frame quiet gap")
     assert levels[8]==levels[-1]==0 and .1<levels[45]<.5 and levels[75]>.9
     gaps = np.diff(rig.blinks(17,45))
     assert gaps.min()>=2.5 and gaps.max()<=4

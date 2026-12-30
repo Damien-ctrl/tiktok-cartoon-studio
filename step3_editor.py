@@ -152,7 +152,7 @@ def render(folder, dest=OUTPUT):
     tmp.replace(dest)
     keys = ("number","parent_scene","narration","start_ticks","end_ticks","cue_ticks",
             "start_frame","end_frame","cue_frame","action","prop","camera","emotion",
-            "speaker_side","secondary_character","secondary_emotion","detail","set_view","source","performance")
+            "speaker","speaker_side","secondary_character","secondary_emotion","detail","set_view","source","performance")
     timeline = [dict((k,beat[k]) for k in keys if k in beat) for beat in e["scenes"]]
     dest.with_name("choreography.json").write_text(json.dumps(
         dict(fps=FPS,ticks_per_second=10_000_000,beats=timeline),indent=2,ensure_ascii=False),
