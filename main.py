@@ -146,15 +146,38 @@ def offline(parts,recut=False):
                     saved = pending(conn)
                     update(conn,saved["id"],"MEDIA_READY")
             if recut and p==1:
+                from unittest.mock import patch
+                legacy = json.loads(saved["script_json"])
+                legacy["scenes"] = legacy["scenes"][:12]+legacy["scenes"][-1:]
+                for scene in legacy["scenes"]:
+                    scene.pop("motion",None)
                 with database.connect(path) as conn:
                     update(conn,saved["id"],"READY",post_mode="private",account_id="offline",
                            artifact_run="previous",video_hash="old")
-                review = regenerate(path,cfg,api,True,dest)
+                    conn.execute("UPDATE episodes SET script_json=? WHERE id=?",
+                                 (json.dumps(legacy),saved["id"]))
+                class Busy(Exception):
+                    code = 503
+                def busy(*args):
+                    raise Busy()
+                with patch.object(step1_story.time,"sleep") as sleep:
+                    try:
+                        step1_story.retry_story(busy,Busy)
+                    except step1_story.StoryUnavailable as exc:
+                        failure = exc
+                    assert [c.args[0] for c in sleep.call_args_list]==[10,30]
+                with patch.object(step1_story,"mock_story",side_effect=failure):
+                    review = regenerate(path,cfg,api,True,dest)
                 with database.connect(path) as conn:
                     fresh = pending(conn)
                     assert fresh["status"]=="READY" and fresh["video_hash"]==review["sha256"]
                     assert fresh["id"]==saved["id"] and not api.received and not fresh["tiktok_publish_id"]
-                    assert 20<=len(json.loads(fresh["script_json"])["scenes"])<=24
+                    result = json.loads(fresh["script_json"])
+                    assert 20<=len(result["scenes"])<=24 and 65<=result["duration"]<=75
+                    assert all(s["motion"] and s["angle"] for s in result["scenes"])
+                    def words(script):
+                        return " ".join(s["narration"] for s in script["scenes"]).split()
+                    assert words(result)==words(legacy)
                 return
             review = prepare(path,Path(tmp),cfg,api,True,parts if p==1 else 1,dest)
             with database.connect(path) as conn:
