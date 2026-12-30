@@ -36,10 +36,21 @@ def store(tokens):
         # GITHUB_TOKEN cannot write Actions secrets. Never commit a rotated refresh token.
         if not os.getenv("GH_TOKEN"):
             raise RuntimeError("Missing secret rotation credential")
+        repo = os.environ["GITHUB_REPOSITORY"]
+        if repo.casefold()!=REPO.casefold():
+            raise RuntimeError("Unexpected GitHub repository for token rotation")
         for field in ("refresh_token","access_token"):
-            subprocess.run(["gh","secret","set","TIKTOK_"+field.upper(),"--repo",
-                            os.environ["GITHUB_REPOSITORY"]],input=tokens[field],
-                           text=True,check=True,capture_output=True)
+            name = "TIKTOK_"+field.upper()
+            for attempt in range(3):
+                try:
+                    subprocess.run(["gh","secret","set",name,"--repo",repo],
+                                   input=tokens[field],text=True,check=True,
+                                   capture_output=True,timeout=45)
+                    break
+                except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+                    if attempt==2:
+                        raise RuntimeError(f"Could not update {name}. Check GH_PAT permissions.") from None
+                    time.sleep(2**attempt)
         return
     tmp = TOKEN.with_suffix(".json.tmp")
     with open(tmp,"w",opener=lambda p,f:os.open(p,f,0o600)) as out:
@@ -115,7 +126,7 @@ def access(cfg,force=False):
         if not saved.get("refresh_token"):
             raise RuntimeError("Authorize with auth_tiktok.py first")
         if os.getenv("GITHUB_ACTIONS")=="true" and not os.getenv("GH_TOKEN"):
-            raise RuntimeError("Renew TikTok locally with python auth_tiktok.py --sync or configure TIKTOK_ROTATION_PAT")
+            raise RuntimeError("Renew TikTok locally with python auth_tiktok.py --sync or configure GH_PAT")
         saved = exchange(cfg,grant_type="refresh_token",refresh_token=saved["refresh_token"])
         store(saved)
         cfg.update(TIKTOK_ACCESS_TOKEN=saved["access_token"],TIKTOK_REFRESH_TOKEN=saved["refresh_token"])

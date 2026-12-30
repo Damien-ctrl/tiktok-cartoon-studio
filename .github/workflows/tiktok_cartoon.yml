@@ -69,7 +69,7 @@ jobs:
           TIKTOK_ACCESS_TOKEN: ${{ secrets.TIKTOK_ACCESS_TOKEN }}
           TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
           PUBLISH_MODE: ${{ secrets.PUBLISH_MODE || 'private' }}
-          GH_TOKEN: ${{ secrets.TIKTOK_ROTATION_PAT }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
           FREE_ONLY_CONFIRMED: ${{ vars.FREE_ONLY_CONFIRMED }}
           RUN_ID: ${{ inputs.review_run }}
           APPROVAL: ${{ inputs.sha256 }}

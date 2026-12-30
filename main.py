@@ -140,7 +140,7 @@ def offline(parts):
 
 def simulate_refresh():
     import auth_tiktok
-    from unittest.mock import patch
+    from unittest.mock import Mock, patch
     with tempfile.TemporaryDirectory() as tmp, patch.object(auth_tiktok,"TOKEN",Path(tmp)/"mock.json"), \
             patch.dict(os.environ,{"GITHUB_ACTIONS":"false"}), patch.object(auth_tiktok,"exchange") as exchange:
         auth_tiktok.store(dict(access_token="expired",refresh_token="old",expires_at=0))
@@ -149,6 +149,29 @@ def simulate_refresh():
         assert auth_tiktok.access(cfg)=="new" and auth_tiktok.access(cfg)=="new"
         assert exchange.call_count==1 and cfg["TIKTOK_REFRESH_TOKEN"]=="rotated"
         print("PASS offline OAuth refresh and token rotation",flush=True)
+    import sys
+    hosted = {"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":auth_tiktok.REPO,"GH_TOKEN":"fixture"}
+    for status in (401,200):
+        http = Mock()
+        bad = Mock(status_code=status)
+        bad.json.return_value = {"error":{"code":"access_token_invalid"}}
+        ok = Mock(status_code=200)
+        ok.json.return_value = {"error":{"code":"ok"},"data":{"verified":True}}
+        http.post.side_effect = [bad,ok,ok]
+        cfg = dict(TIKTOK_ACCESS_TOKEN="expired",TIKTOK_REFRESH_TOKEN="previous")
+        with patch.dict(os.environ,hosted,clear=True), patch.dict(sys.modules,{"requests":http}), \
+                patch.object(auth_tiktok,"exchange",return_value=dict(access_token="fresh",refresh_token="next")) as issue, \
+                patch.object(subprocess,"run") as gh:
+            api = TikTok(cfg)
+            assert api.post("creator_info/query",{})["verified"]
+            assert api.post("creator_info/query",{})["verified"]
+            assert issue.call_count==1 and gh.call_count==2
+            for call,(name,value) in zip(gh.call_args_list,[
+                    ("TIKTOK_REFRESH_TOKEN","next"),("TIKTOK_ACCESS_TOKEN","fresh")]):
+                assert call.args[0]==["gh","secret","set",name,"--repo",auth_tiktok.REPO]
+                assert call.kwargs["input"]==value and call.kwargs["check"]
+            assert http.post.call_args.kwargs["headers"]["Authorization"]=="Bearer fresh"
+    print("PASS hosted 401 and invalid-token refresh, both secret writes and reuse",flush=True)
 
 
 def live(args):

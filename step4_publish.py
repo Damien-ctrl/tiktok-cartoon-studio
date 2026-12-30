@@ -20,17 +20,19 @@ class TikTok:
 
     def post(self,route,body):
         import requests
-        for refresh in (False,True):
-            token = auth_tiktok.access(self.cfg,refresh)
+        token = auth_tiktok.access(self.cfg)
+        for attempt in range(2):
             res = requests.post(auth_tiktok.API+"post/publish/"+route+"/",json=body,
                 headers={"Authorization":"Bearer "+token},timeout=40,allow_redirects=False)
-            if res.status_code==401 and not refresh:
-                continue
-            if res.status_code!=200:
+            if res.status_code not in (200,401):
                 raise RuntimeError(f"TikTok HTTP {res.status_code} on {route}")
-            payload = res.json()
+            payload = res.json() if res.status_code==200 else {}
             err = payload.get("error",{}).get("code")
-            if err=="access_token_invalid" and not refresh:
+            if res.status_code==401 or err=="access_token_invalid":
+                if attempt:
+                    raise RuntimeError("TikTok rejected the refreshed token")
+                # access persists BOTH rotated secrets before retrying this request.
+                token = auth_tiktok.access(self.cfg,force=True)
                 continue
             if err!="ok":
                 raise RuntimeError(f"TikTok rejected {route}: {err}")

@@ -33,8 +33,11 @@ This workflow is for noncommercial content only. Do not self-approve commercial 
 Configure the six requested GitHub secrets from .env.example, including PUBLISH_MODE.
 Pollinations Classic uses no credentials. Requests are spaced at least 45 seconds apart.
 Pillow upscales 576×1024 source images to 1080×1920 locally. No paid image fallback.
-Add TIKTOK_ROTATION_PAT with
-repository secrets write access only for automatic GitHub secret rotation.
+Add GH_PAT as an Actions repository secret. Use a fine-grained token limited to
+this repository with Secrets read and write permission. Keep it out of Git.
+The runner uses GH_TOKEN only to write rotated credentials via gh secret set.
+Renew the PAT before expiry. A revoked or expired TikTok refresh grant requires
+fresh authorization. The two secret writes are separate, with refresh first.
 Without that credential run `python auth_tiktok.py --sync` locally when the token
 expires. This renews the local grant before updating GitHub Secrets. The hosted job
 checks creator access before rendering and rebuilds missing files from the saved script.
