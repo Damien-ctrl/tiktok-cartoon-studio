@@ -36,12 +36,12 @@ def generate(spec):
     if name==SPACES[1]:
         payload = base64.b64encode((work/"key.png").read_bytes()).decode()
         result = client.predict(api_name="/generate_video",image_b64="data:image/png;base64,"+payload,
-            prompt=spec["prompt"],steps=4,negative_prompt="static, blurry",duration_seconds=5,
+            prompt=spec["prompt"],steps=4,negative_prompt="static, blurry",duration_seconds=2,
             guidance_scale=1.0,guidance_scale_2=1.0,seed=spec["seed"],randomize_seed=False)
     else:
         result = client.predict(api_name="/image_to_video",input_image_filepath=handle_file(str(work/"key.png")),
             prompt=spec["prompt"],seed_ui=spec["seed"],randomize_seed=False,height_ui=768,
-            width_ui=448,duration_ui=min(5,spec["seconds"]),mode="image-to-video")
+            width_ui=448,duration_ui=2,mode="image-to-video")
     if isinstance(result,(tuple,list)):
         result = result[0]
     if isinstance(result,dict):

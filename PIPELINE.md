@@ -25,12 +25,17 @@ to 62–95 seconds. Captions use the selected take's adjusted word timings.
 The creator account's upload duration limit still applies.
 
 Set HF_TOKEN in the ignored .env and repository secrets. Use only a free
-personal account. Public ZeroGPU Spaces receive the keyframe and motion prompt.
-Each shot has a shared 180-second budget across LTX, Wan and backup LTX.
-A missing keyframe, exhausted quota or invalid video stops preparation.
-No still-image replacement is used. The editor interpolates to 30 fps,
+personal account. Only the opening, climax (penultimate by default) and
+ending may send a keyframe and motion prompt to a public ZeroGPU Space.
+Each has one attempt with a verified reservation of at most 14 quota seconds.
+LTX requests more even for two seconds. Unknown reservations are skipped.
+With the current model list, uncached clips are animated locally.
+Quota errors disable further requests in that episode. OpenCV estimates
+a foreground mask, fills the background and animates both layers, light
+and particles. This simulates depth and sway, without skeletal animation.
+A missing Classic keyframe still stops preparation. The editor outputs 30 fps,
 scales and pads to 1080x1920 and uses nine frames for a 0.3 s dissolve.
-Offline renders use synthetic moving test patterns and silent audio.
+Offline renders use animated synthetic keyframes and silent narration.
 Run python test_motion.py --dry-run --mock for authenticated adapter checks.
 
 ## Offline verification

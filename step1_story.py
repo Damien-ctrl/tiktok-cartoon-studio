@@ -80,6 +80,7 @@ face, clothing, colors, proportions and props), title, moral_theme, caption (sho
 curiosity hook, no hashtags or part labels), hashtags (array of five unique #tags),
 outline (array of one detailed plot beat per episode including ending), scenes
 (array of {visual,motion,narration} strings). Use exactly one shot per supplied slot.
+Add "role":"climax" to the one interior scene with the highest emotional stakes.
 Use the matching camera angle from angles. For visual, describe the opening pose,
 place and gaze. For motion, name the character, a concrete physical action, and
 its visible consequence, such as turning to catch a falling letter as rain spatters.
@@ -203,13 +204,15 @@ def storyboard(e,times):
     seed,p,n = e["visual_seed"],e["part_number"],e["total_parts"]
     if len(e["scenes"]) != len(times):
         raise ValueError("Wrong scene count")
+    climax = next((i for i,s in enumerate(e["scenes"][1:-1],2)
+                   if s.get("role")=="climax"),len(times)-1)
     for i,(s,d) in enumerate(zip(e["scenes"],times),1):
         if not s["visual"].strip() or not s["narration"].strip() or not s.get("motion","").strip():
             raise ValueError("Empty scene")
         angle = ANGLES[(i-1)%4]
         s.update(number=i, seconds=d, seed=seed, angle=angle,
                  prompt=f'{e["character_sheet"]}\n{angle}. {s["visual"]} {s["motion"]}\n{STYLE}',
-                 overlay="",role="hook" if i==1 else "action")
+                 overlay="",role="hook" if i==1 else "climax" if i==climax else "action")
     end = e["scenes"][-1]
     end["role"] = "cliffhanger" if p<n else "moral"
     if p<n:
