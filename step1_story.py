@@ -12,6 +12,8 @@ from pathlib import Path
 import config
 import database as db
 
+MIN_SECONDS, MAX_SECONDS = 62, 95
+
 STYLE = ("3D Pixar and Disney animation movie still, expressive large eyes, soft cinematic "
          "volumetric lighting, vibrant warm color palette, vertical 9:16 composition, 8k render, no text")
 
@@ -82,7 +84,8 @@ Use the matching camera angle from angles. For visual, describe the opening pose
 place and gaze. For motion, name the character, a concrete physical action, and
 its visible consequence, such as turning to catch a falling letter as rain spatters.
 Match the direction of travel and prop placement across cuts. Avoid static poses.
-Write one complete emotional sentence per scene, 14 to 22 words, preferably 14 or 15.
+Plan for 62 to 95 seconds of continuous narration. Scene lengths may expand with speech.
+Write one complete emotional sentence per scene, 14 to 22 words, preferably 14 to 17.
 Connect beats like one continuous bedtime story. No fragments, headings, digits or abbreviations.
 Open with an emotional surprise. Each motion includes an expressive physical action and gentle camera movement.
 Never reuse an excluded premise, even paraphrased. Respect saved canon and previous
@@ -193,7 +196,10 @@ def recut(e,cfg,mock):
 def storyboard(e,times):
     if not valid_beats(e["scenes"]):
         raise ValueError("Expected 11 or 12 complete narrative beats of 14-22 words")
-    times = [66/len(e["scenes"])]*len(e["scenes"])
+    # Provisional timing only. Measured speech replaces this estimate before rendering.
+    words = sum(len(s["narration"].split()) for s in e["scenes"])
+    e["duration"] = min(MAX_SECONDS,max(66,round(words/2.5)))
+    times = [e["duration"]/len(e["scenes"])]*len(e["scenes"])
     seed,p,n = e["visual_seed"],e["part_number"],e["total_parts"]
     if len(e["scenes"]) != len(times):
         raise ValueError("Wrong scene count")
@@ -238,8 +244,8 @@ def cli(media=None):
             lock = lock or identity
             assert identity == lock and e["part_number"]==p and e["total_parts"]==n
             scenes = e["scenes"]
-            assert 11<=len(scenes)<=12 and 65<=e["duration"]<=75
-            assert all(5<=s["seconds"]<=6 and s["motion"] and s["angle"]==ANGLES[i%4]
+            assert 11<=len(scenes)<=12 and MIN_SECONDS<=e["duration"]<=MAX_SECONDS
+            assert all(5<=s["seconds"]<=9 and s["motion"] and s["angle"]==ANGLES[i%4]
                        for i,s in enumerate(scenes))
             assert scenes[0]["seconds"]>=5 and scenes[0]["role"]=="hook"
             assert all(s["prompt"].startswith(e["character_sheet"]) and

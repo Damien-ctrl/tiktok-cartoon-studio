@@ -3,6 +3,7 @@ import asyncio
 import html
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import database
 from config import VOICES
-from step1_story import cli
+from step1_story import cli, MIN_SECONDS, MAX_SECONDS
 
 SIZE = (1080,1920)
 CLASSIC = "https://image.pollinations.ai/prompt/"
@@ -222,6 +223,7 @@ async def soundtrack(e,folder,voice,mock):
     scenes = e["scenes"]
     lines = [" ".join(s["narration"].split()) for s in scenes]
     text = " ".join(lines)
+    rate = -4
     if mock:
         words = []
         start = 0
@@ -233,9 +235,16 @@ async def soundtrack(e,folder,voice,mock):
             start += dt
         pcm = bytes(round(start/1e7*48000)*2)
     else:
-        data,words = await edge_audio(text,voice,"-4%")
-        pcm = subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1",
-            "-ar","48000","-f","s16le","-"],input=bytes(data),timeout=45)
+        while True:
+            data,words = await edge_audio(text,voice,f"{rate:+d}%")
+            pcm = subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1",
+                "-ar","48000","-f","s16le","-"],input=bytes(data),timeout=45)
+            measured = max(len(pcm)/96000,words[-1][1]/1e7)
+            if measured<=MAX_SECONDS or rate==6:
+                break
+            rate = min(6,math.ceil((100+rate)*measured/(MAX_SECONDS-1))-100) if rate==-4 else 6
+            print(f"Take lasted {measured:.2f}s. Retrying {voice} at {rate:+d}%.",flush=True)
+    e["speech_rate"] = f"{rate:+d}%"
     # Match by letters, so split contractions do not shift later boundaries.
     def norm(t):
         return "".join(c for c in t.casefold() if c.isalnum())
@@ -253,25 +262,19 @@ async def soundtrack(e,folder,voice,mock):
             raise SpeechUnavailable("Invalid scene alignment")
         groups.append(words[first:pos])
     length = max(len(pcm)/96000,words[-1][1]/1e7)
-    target = min(len(lines)*6,max(63,length))
-    tempo = max(1,length/target)
-    if tempo>1.12 or length<52:
-        raise SpeechUnavailable("Narration exceeds warm pacing limit")
-    if tempo>1.0001:
+    target = min(MAX_SECONDS,max(MIN_SECONDS,length))
+    total = math.ceil(target*FPS)
+    tempo = length/target
+    if tempo!=1:
+        # Fit the entire take once, retaining pitch and scaling the same word clock.
+        print(f"Global tempo {tempo:.4f} for {target:.2f}s",flush=True)
         pcm = subprocess.check_output(["ffmpeg","-v","error","-f","s16le","-ar","48000","-ac","1",
-            "-i","-","-af",f"atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
-    total = round(target*FPS)
-    if length<63:
-        # Extend naturally across the entire episode instead of adding a long silent tail.
-        tempo = length/target
-        pcm = subprocess.check_output(["ffmpeg","-v","error","-f","s16le","-ar","48000","-ac","1",
-            "-i","-","-af",f"atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
+            "-i","-","-af",f"apad=pad_dur=0.1,atempo={tempo}","-f","s16le","-"],input=pcm,timeout=45)
     cuts = [0]
     for i in range(1,len(groups)):
         midpoint = (groups[i-1][-1][1]+groups[i][0][0])/2
         left = len(groups)-i
-        cuts.append(max(cuts[-1]+150,total-left*180,
-                        min(round(midpoint*FPS/1e7/tempo),cuts[-1]+180,total-left*150)))
+        cuts.append(max(cuts[-1]+FPS,min(round(midpoint*FPS/1e7/tempo),total-left*FPS)))
     cuts.append(total)
     e["duration"] = total/FPS
     for scene,a,b,group in zip(scenes,cuts,cuts[1:],groups):
@@ -298,7 +301,7 @@ async def build(e,folder,cfg,mock):
     for voice in voices:
         try:
             await soundtrack(e,folder,voice,mock)
-            print(f"Continuous narration: {voice}, -4%, {len(e['scenes'])} scenes, {e['duration']:.2f}s, mock={mock}",flush=True)
+            print(f"Continuous narration: {voice}, {e['speech_rate']}, {len(e['scenes'])} scenes, {e['duration']:.2f}s, mock={mock}",flush=True)
             e["voice"] = voice
             break
         except SpeechUnavailable:
@@ -327,7 +330,7 @@ async def build(e,folder,cfg,mock):
             words = json.loads((folder/scene["voiceover"]).with_suffix(".words.json").read_text())
             assert (folder/scene["srt"]).read_text(encoding="utf-8").count("-->")==len(words)
             assert (folder/scene["ass"]).read_text(encoding="utf-8-sig").count("Dialogue:")==len(words)
-            assert words[0][0]==0 and words[-1][1]<=round(scene["seconds"]*1e7)
+            assert abs(words[0][0])<=1e7/FPS and words[-1][1]<=round(scene["seconds"]*1e7)+1e7/FPS
     e["status"] = "MOCK" if mock else "REVIEW" if review else "MEDIA_READY"
     (folder/"manifest.json").write_text(json.dumps(e,ensure_ascii=False,indent=2),encoding="utf-8")
 

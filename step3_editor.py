@@ -6,6 +6,7 @@ import subprocess
 import wave
 from pathlib import Path
 from step2_media import HEADER, stamp, HANDLE
+from step1_story import MIN_SECONDS, MAX_SECONDS
 
 FPS = 30
 OUTPUT = Path("output/final_tiktok.mp4")
@@ -23,7 +24,7 @@ def verify(path):
     length = float(video["duration"])
     if ((video["width"],video["height"],video["avg_frame_rate"],video["codec_name"],
          audio["codec_name"]) != (1080,1920,"30/1","h264","aac") or
-            length <= 62 or abs(float(audio["duration"])-length) > .035):
+            not MIN_SECONDS<=length<=MAX_SECONDS or abs(float(audio["duration"])-length) > .035):
         raise ValueError("Unexpected video format, duration or A/V drift")
     return length
 

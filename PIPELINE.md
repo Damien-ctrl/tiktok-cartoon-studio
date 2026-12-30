@@ -18,10 +18,11 @@ The -20 dB setting is gain on the bed, not measured relative loudness.
 
 ## Motion
 
-The editor uses 11 or 12 complete beats, 5 to 6 seconds each. A single
-Edge recording at -4% is aligned to word boundaries and sliced at PCM frame
-boundaries. Small global tempo corrections keep the episode within 63 to 72
-seconds. Overlong takes are rejected. Captions display one word at a time.
+The editor aligns 11 or 12 complete beats to a continuous Edge recording.
+It starts at -4% and retries takes over 95 seconds at up to +6%.
+Pitch-preserving tempo adjustment fits any remaining overrun or short take
+to 62–95 seconds. Captions use the selected take's adjusted word timings.
+The creator account's upload duration limit still applies.
 
 Set HF_TOKEN in the ignored .env and repository secrets. Use only a free
 personal account. Public ZeroGPU Spaces receive the keyframe and motion prompt.

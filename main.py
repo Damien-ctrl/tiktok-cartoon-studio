@@ -167,7 +167,7 @@ def offline(parts,recut=False):
                     assert fresh["status"]=="READY" and fresh["video_hash"]==review["sha256"]
                     assert fresh["id"]==saved["id"] and not api.received and not fresh["tiktok_publish_id"]
                     result = json.loads(fresh["script_json"])
-                    assert 11<=len(result["scenes"])<=12 and 65<=result["duration"]<=75
+                    assert 11<=len(result["scenes"])<=12 and 62<=result["duration"]<=95
                     assert all(s["motion"] and s["angle"] for s in result["scenes"])
                     def words(script):
                         return " ".join(s["narration"] for s in script["scenes"]).split()
