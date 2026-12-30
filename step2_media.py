@@ -129,13 +129,20 @@ def placeholder(scene, dest):
     im.save(dest,compress_level=1)
 
 
+def classic_url(prompt):
+    # Keep the prompt in one path segment even when a proxy decodes it first.
+    clean = "".join(" " if c in "/\\?#%" or not c.isprintable() else c for c in prompt)
+    return CLASSIC + quote(" ".join(clean.split()),safe="")
+
+
 def frame(scene,dest,cfg,mock):
     global _next_request
     if mock:
         placeholder(scene,dest)
         return "mock"
     import requests
-    url = CLASSIC + quote(scene["prompt"],safe="")
+    url = classic_url(scene["prompt"])
+    compact = False
     params = dict(width=576,height=1024,nologo="true",seed=scene["seed"])
     for attempt in range(4):
         delay = _next_request - time.monotonic()
@@ -149,7 +156,16 @@ def frame(scene,dest,cfg,mock):
                     with Image.open(io.BytesIO(res.content)) as im:
                         ImageOps.fit(im.convert("RGB"),SIZE,method=Image.Resampling.LANCZOS).save(dest)
                     return "classic"
-                if res.status_code not in (408,429,500,502,503,504):
+                if res.status_code in (404,414):
+                    if compact or attempt==3:
+                        raise RuntimeError(f"Classic keyframe unavailable (HTTP {res.status_code}). Keeping prior review.")
+                    # Retain the character description, camera and action on long-path errors.
+                    url = classic_url(" ".join((scene["prompt"].split("\n",1)[0][:180],
+                        scene.get("angle",""),scene.get("visual","")[:130],
+                        scene.get("motion","")[:90],"3D animated film still, vertical, no text")))
+                    compact = True
+                    print(f"Classic HTTP {res.status_code}, retrying compact prompt",flush=True)
+                elif res.status_code not in (408,429,500,502,503,504):
                     raise RuntimeError(f"Pollinations returned {res.status_code}. Check access.")
         except (requests.Timeout,requests.ConnectionError,UnidentifiedImageError):
             pass
@@ -399,6 +415,15 @@ def check_busy(scene,folder):
         assert "headers" not in fake.get.call_args.kwargs
         with Image.open(dest) as im:
             assert im.size==SIZE and im.getpixel((0,0))==(255,165,0)
+        fixture = dict(scene,prompt="Fox in a red/blue coat\r\nEyes? #1% " + "snow "*180)
+        response404 = MagicMock(status_code=404)
+        fake.get.return_value.__enter__.side_effect = [response404,response]
+        assert frame(fixture,dest,cfg,False)=="classic"
+        first,second = [call.args[0] for call in fake.get.call_args_list[-2:]]
+        assert len(second)<len(first) and second.startswith(CLASSIC)
+        assert all(code not in first for code in ("%0A","%0D","%2F","%23","%3F","%25"))
+        assert sleep.call_args.args==(47,)
+        print("PASS simulated Classic 404 recovery")
     print("PASS Classic spacing, retry, fallback and local 1080x1920 upscale")
 
 
