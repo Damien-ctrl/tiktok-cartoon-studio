@@ -13,3 +13,10 @@ The saved Clara premiere uses local writing and requires no API call. For new wr
 PACKED means the prompts are ready. The series counter advances on packing. No video is rendered or published. The legacy renderer workflow is manual only. Keep it separate from pack production. Muse generation is a separate manual step subject to your account allowance.
 
 The database rejects duplicate series premises, episode slots and scripts using normalized text. The generator checks character names and saved descriptions across series and preserves cast references within a series. Review paraphrased stories or renamed lookalikes manually.
+## Muse frame packs
+
+Run `python make_pack.py` for a new story part. To rebuild an existing episode without advancing, use `python make_pack.py --episode 1`. Add `--prompts-only` to skip image requests. Each pack keeps the original script alongside a directory with `muse_prompts.md` and `frames/`. The Hidden Page combines the roll split and falling crumbs in shot 06.
+
+Rendering needs FFmpeg on PATH and a Pollinations key with balance and usage access. After confirming account rights and free-only use, set `POLLINATIONS_API_KEY` and `POLLINATIONS_FREE_ONLY_CONFIRMED=true` in the untracked .env. Never commit a key. The renderer checks for zero paid balance and sufficient free tier before each request at 0.002 Pollen per image (0.034 for 17). Missing credentials leave prompts ready. Changed pricing, missing balance detail or generation errors stop rendering. Resume with `--episode ID` because story registration precedes rendering.
+
+The first listed actor supplies the single model seed in group shots. Seeds aid continuity without guaranteeing identity. Review each PNG before animation. Existing files are preserved, so move any rejected frame aside before resuming. Local Lanczos scaling and center cropping produce 1080×1920 PNGs. Use `python make_pack.py --dry-run --mock` for isolated offline tests.
