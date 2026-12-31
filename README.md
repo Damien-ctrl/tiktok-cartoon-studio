@@ -1,5 +1,19 @@
 # Muse production packs
 
+## Assemble a finished vertical cut
+
+Use Python 3.11+ with the dependencies in requirements.txt, FFmpeg with libass, and ffprobe on PATH. In the project root on Windows run:
+
+```powershell
+.venv\Scripts\python.exe assemble_episode.py --episode 1
+```
+
+Place shot_01.mp4 through shot_16.mp4 in `packs/episode_1_the_hidden_page/clips/` before running. Leave extra takes outside this directory. Allow extra motion for shot 06 (aim for 8 seconds for its two lines). Longer shots are trimmed. Speed ranges from 0.8× to 1.12×. A clip too short for this range triggers an error with its required length.
+
+Edit the **Voice** lines in Part B before assembly. The default narrator is Andrew. Use `--voice Ava` to swap voices. Named dialogue uses the opposite voice. Live narration sends text to Microsoft through edge-tts and needs internet access. Source audio is replaced with narration and the original local piano bed. The editor writes `final_tiktok.mp4`, `captions.ass` and `assembly.json` beside the prompts after validation. Rerunning replaces these outputs. Nothing is published.
+
+Use `python assemble_episode.py --episode 1 --dry-run --mock` to test with synthetic tones and color cards under `mock/`. This mode never reads real clips, calls speech services or replaces a live edit.
+
 [Episode 1 · The Hidden Page](packs/episode_1_the_hidden_page.md)
 
 Use Python 3.10 or later. Run locally from this folder.

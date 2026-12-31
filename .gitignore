@@ -10,3 +10,9 @@ review/
 tiktok_output/
 .motion-cache/
 .motion-progress
+packs/*/clips/*
+!packs/*/clips/.gitkeep
+packs/*/mock/
+packs/*/final_tiktok.mp4
+packs/*/captions.ass
+packs/*/assembly.json

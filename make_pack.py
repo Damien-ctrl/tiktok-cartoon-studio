@@ -207,6 +207,7 @@ def pack_prompts(p, seed):
     shots = p["shots"].copy()
     premiere = len(shots) == 17 and list(p["cast"]) == ["Clara"] and p.get("hook") == "Something rattled inside Mom’s recipe book"
     if premiere:
+        shots[5] = dict(shots[5], line=shots[5]["line"]+" "+shots[6]["line"])
         del shots[6]  # Include the falling crumbs in the split-roll beat.
     if len(shots) != 16:
         raise ValueError("Expected exactly 16 frame prompts")
@@ -245,6 +246,7 @@ def pack_prompts(p, seed):
             raise ValueError(f"Invalid motion length for {filename}")
         add(filename, s["actors"], f"{angle}. {crop} Opening frame. {pose} {p['sets'][s['location']]}")
         b.extend([f"### {filename}", "", "```", motion, "```", ""])
+        b.extend([f"**Voice** [{s['speaker']}] {' '.join(s['line'].split())}", ""])
     return "\n".join(a+b), tasks
 
 
@@ -310,6 +312,7 @@ def export_pack(folder, p, seed, *, mock=False, prompts_only=False):
     text, tasks = pack_prompts(p, seed)
     frames = folder / "frames"
     frames.mkdir(parents=True, exist_ok=True)
+    (folder / "clips").mkdir(exist_ok=True)
     (folder / "muse_prompts.md").write_text(text, encoding="utf-8", newline="\n")
     if prompts_only:
         return
@@ -487,8 +490,10 @@ def offline():
                     assert generate(path,folder,fixture,mock=True).startswith(f"# Episode {i+1} ")
                     pack = folder / f"episode_{i+1}_test_{i+1}"
                     assert len(list((pack/"frames").glob("*.png"))) == 17
+                    assert (pack/"clips").is_dir()
                     a,b = (pack/"muse_prompts.md").read_text(encoding="utf-8").split("## Part B")
                     assert a.count("### ") == 17 and b.count("### ") == 16
+                    assert b.count("**Voice** [") == 16 and "But the middles" in b
                     assert all(len(m.strip()) < 200 for m in b.split("```")[1::2])
                     if not i:
                         first = a.split("seed ")[1].splitlines()[0]

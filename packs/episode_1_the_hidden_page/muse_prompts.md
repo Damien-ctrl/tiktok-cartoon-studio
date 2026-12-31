@@ -120,11 +120,15 @@ Frame 06 covers original shots 06–07. Frame 07 resumes at original shot 08.
 Slide along the spine as Clara lifts the book. Gold edges flash in amber light.
 ```
 
+**Voice** [NARRATOR] Something rattled inside the cover of Mom’s recipe book.
+
 ### shot_02.png
 
 ```
 Hold tight as Clara glances sharply down. Copper light trembles in her eyes.
 ```
+
+**Voice** [NARRATOR] I hadn’t opened it since her funeral.
 
 ### shot_03.png
 
@@ -132,11 +136,15 @@ Hold tight as Clara glances sharply down. Copper light trembles in her eyes.
 Track behind Clara as she walks to the counter. Her bun sways through warm pools of light.
 ```
 
+**Voice** [NARRATOR] The bakery was locked. My dough needed another hour.
+
 ### shot_04.png
 
 ```
 Ease in as Clara inhales and closes her eyes. Amber dust floats past her lashes.
 ```
+
+**Voice** [NARRATOR] I wanted to get her Sunday rolls right.
 
 ### shot_05.png
 
@@ -144,11 +152,15 @@ Ease in as Clara inhales and closes her eyes. Amber dust floats past her lashes.
 Orbit the icing spiral as Clara lifts the roll. Glaze glints under the pendant.
 ```
 
+**Voice** [NARRATOR] Mom’s always melted on your tongue.
+
 ### shot_06.png
 
 ```
 Tilt down as Clara splits the roll. Crumbs tumble down her apron in golden sidelight.
 ```
+
+**Voice** [NARRATOR] Mine smelled exactly the way hers did. But the middles fell apart in my hands.
 
 ### shot_07.png
 
@@ -156,11 +168,15 @@ Tilt down as Clara splits the roll. Crumbs tumble down her apron in golden sidel
 Skim the page as Clara turns it. Raking light reveals the butter stain.
 ```
 
+**Voice** [NARRATOR] A crescent of butter marked her favourite recipe.
+
 ### shot_08.png
 
 ```
 Lock overhead as Clara settles her thumb into the crescent. Warm light shines through the paper.
 ```
+
+**Voice** [NARRATOR] My thumb fit perfectly inside the little stain.
 
 ### shot_09.png
 
@@ -168,11 +184,15 @@ Lock overhead as Clara settles her thumb into the crescent. Warm light shines th
 Push in as Clara blinks back a tear. Amber light shimmers on her lashes.
 ```
 
+**Voice** [NARRATOR] For a moment, I could feel her guiding my hand.
+
 ### shot_10.png
 
 ```
 Drift over her shoulder as Clara tilts the book inward. A cool highlight traces the loose cover.
 ```
+
+**Voice** [NARRATOR] Then I heard it again, under the leather.
 
 ### shot_11.png
 
@@ -180,11 +200,15 @@ Drift over her shoulder as Clara tilts the book inward. A cool highlight traces 
 Hold on the corner as Clara shakes the book once. A gold reflection ripples along the binding.
 ```
 
+**Voice** [NARRATOR] I shook the book, expecting a loose coin.
+
 ### shot_12.png
 
 ```
 Follow falling flour as Clara catches the lining with a nail. Side light picks out the lifted edge.
 ```
+
+**Voice** [NARRATOR] Only flour fell, but my nail caught the lining.
 
 ### shot_13.png
 
@@ -192,11 +216,15 @@ Follow falling flour as Clara catches the lining with a nail. Side light picks o
 Rise from counter height as Clara peels back the cloth. Window light outlines a hidden pocket.
 ```
 
+**Voice** [NARRATOR] I peeled it back and found a tiny pocket.
+
 ### shot_14.png
 
 ```
 Rack focus from pocket to apron as Clara draws the seams together. Amber light catches the blue thread.
 ```
+
+**Voice** [NARRATOR] I knew those blue stitches. Mom had sewn my apron.
 
 ### shot_15.png
 
@@ -204,8 +232,12 @@ Rack focus from pocket to apron as Clara draws the seams together. Amber light c
 Track right as Clara draws out the envelope. Its corner quivers in soft violet rim light.
 ```
 
+**Voice** [NARRATOR] My hands shook as I pulled out a sealed envelope.
+
 ### shot_16.png
 
 ```
 Push in as Clara's eyes widen, then hold. A warm reflection steadies on her wet lashes.
 ```
+
+**Voice** [NARRATOR] That was my name. And that was Mom’s handwriting.
