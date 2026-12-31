@@ -8,15 +8,15 @@ Use Python 3.11+ with the dependencies in requirements.txt, FFmpeg with libass, 
 .venv\Scripts\python.exe assemble_episode.py --episode 1
 ```
 
-Place shot_01.mp4 through shot_16.mp4 in `packs/episode_1_the_hidden_page/clips/` before running. Leave extra takes outside this directory. Allow extra motion for shot 06 (aim for 8 seconds for its two lines). Longer shots are trimmed. Speed ranges from 0.8× to 1.12×. A clip too short for this range triggers an error with its required length.
+Place shot_01.mp4 through shot_16.mp4 in `packs/episode_1_the_hidden_page/clips/` before running. Leave extra takes outside this directory. Use the Muse durations in Part B of muse_prompts.md. For Episode 1, shot 06 covers two lines in a single 6-second source clip. Longer shots are trimmed. Speed ranges from 0.8× to 1.12×. A clip too short for this range triggers an error with its required length.
 
-Edit the **Voice** lines in Part B before assembly. The default narrator is Andrew. Use `--voice Ava` to swap voices. Named dialogue uses the opposite voice. Live narration sends text to Microsoft through edge-tts and needs internet access. Source audio is replaced with narration and the original local piano bed. The editor writes `final_tiktok.mp4`, `captions.ass` and `assembly.json` beside the prompts after validation. Rerunning replaces these outputs. Nothing is published.
+Assembly uses voice/voiceover.wav, voice/words.ass and voice/timing.json without contacting a speech service. Changing the voice lines invalidates this timing. Source audio is replaced with narration and the original local piano bed. The editor writes `final_tiktok.mp4`, `captions.ass` and `assembly.json` beside the prompts after validation. Rerunning replaces these outputs. Nothing is published.
 
 Use `python assemble_episode.py --episode 1 --dry-run --mock` to test with synthetic tones and color cards under `mock/`. This mode never reads real clips, calls speech services or replaces a live edit.
 
 [Episode 1 · The Hidden Page](packs/episode_1_the_hidden_page.md)
 
-Use Python 3.10 or later. Run locally from this folder.
+Use Python 3.11 or later. Run locally from this folder.
 
 - `python make_pack.py --show 1` prints an existing pack without advancing the series.
 - `python make_pack.py --dry-run --mock` checks standalone and multipart tracking in temporary databases.
@@ -24,9 +24,15 @@ Use Python 3.10 or later. Run locally from this folder.
 
 The saved Clara premiere uses local writing and requires no API call. For new writing install python-dotenv and configure GEMINI_API_KEY in the ignored .env file. Only set FREE_ONLY_CONFIRMED=true after confirming the key cannot incur charges. This is a user attestation. The program cannot inspect billing. It sends story context to Gemini 3.5 Flash Lite and stops on failure.
 
-PACKED means the prompts are ready. The series counter advances on packing. No video is rendered or published. The legacy renderer workflow is manual only. Keep it separate from pack production. Muse generation is a separate manual step subject to your account allowance.
+PACKED records the script and advances the series counter before narration. If speech generation fails, resume with python make_pack.py --episode ID. No video is rendered or published. The legacy renderer workflow is manual only. Keep it separate from pack production. Muse generation is a separate manual step subject to your account allowance.
 
 The database rejects duplicate series premises, episode slots and scripts using normalized text. The generator checks character names and saved descriptions across series and preserves cast references within a series. Review paraphrased stories or renamed lookalikes manually.
+## Voice-first packs
+
+Run `python make_pack.py --voice Ava` to use Ava for a new narrator. New stories otherwise default to Andrew. Continuations inherit the previous saved narrator when available. Named dialogue uses the other voice. Creating a new recording sends the voice lines to Microsoft via edge-tts, including when skipping images with `--prompts-only`. Existing recordings are reused after checking the script, audio hash and frame count. To intentionally regenerate a take, move the existing voice folder aside and run `python make_pack.py --episode ID --voice Ava --prompts-only` before ordering clips.
+
+Each Part B heading shows the minimum whole seconds of source footage at the editor's 0.8× speed floor, followed by the final edited duration. Pick the next longer available duration if needed. Use the timed Part B headings over the original script estimates.
+
 ## Muse frame packs
 
 Run `python make_pack.py` for a new story part. To rebuild an existing episode without advancing, use `python make_pack.py --episode 1`. Add `--prompts-only` to skip image requests. Each pack keeps the original script alongside a directory with `muse_prompts.md` and `frames/`. The Hidden Page combines the roll split and falling crumbs in shot 06.

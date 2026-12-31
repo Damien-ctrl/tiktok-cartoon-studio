@@ -203,7 +203,7 @@ CLARA_BEATS = [
 ]
 
 
-def pack_prompts(p, seed):
+def pack_prompts(p, seed, timing=None):
     shots = p["shots"].copy()
     premiere = len(shots) == 17 and list(p["cast"]) == ["Clara"] and p.get("hook") == "Something rattled inside Mom’s recipe book"
     if premiere:
@@ -219,6 +219,11 @@ def pack_prompts(p, seed):
          "Reuse character_ref.png wherever reference input is supported. Seeds are model-specific.", ""]
     b = ["## Part B — Muse Image-to-Video Motion-Only Prompts", "",
          "Upload each named PNG and paste only its motion block.", ""]
+    if timing:
+        total = sum(timing["muse_seconds"])
+        duration = sum(timing["frames"])/timing["fps"]
+        b += [f"**{timing['narrator']} · {total}s of Muse footage · {duration:.3f}s edit**", "",
+              "Select the indicated duration or the next longer available option. The editor can slow footage to 0.8×.", ""]
     if premiere:
         b += ["Frame 06 covers original shots 06–07. Frame 07 resumes at original shot 08.", ""]
 
@@ -245,7 +250,12 @@ def pack_prompts(p, seed):
         if not 0 < len(motion) < 200:
             raise ValueError(f"Invalid motion length for {filename}")
         add(filename, s["actors"], f"{angle}. {crop} Opening frame. {pose} {p['sets'][s['location']]}")
-        b.extend([f"### {filename}", "", "```", motion, "```", ""])
+        heading = f"### {filename}"
+        if timing:
+            seconds = timing["muse_seconds"][i-1]
+            length = timing["frames"][i-1]/timing["fps"]
+            heading += f" · Muse {seconds}s · Edit {length:.3f}s"
+        b.extend([heading, "", "```", motion, "```", ""])
         b.extend([f"**Voice** [{s['speaker']}] {' '.join(s['line'].split())}", ""])
     return "\n".join(a+b), tasks
 
@@ -308,8 +318,12 @@ def fetch_frame(prompt, seed, key):
     return get("/image/" + quote(prompt, safe="") + "?" + params)
 
 
-def export_pack(folder, p, seed, *, mock=False, prompts_only=False):
+def export_pack(folder, p, seed, *, mock=False, prompts_only=False, narrator=None):
+    from assemble_episode import parse_script, prepare_voice
     text, tasks = pack_prompts(p, seed)
+    folder.mkdir(parents=True, exist_ok=True)
+    timing = prepare_voice(folder, parse_script(text), narrator, mock)
+    text, tasks = pack_prompts(p, seed, timing)
     frames = folder / "frames"
     frames.mkdir(parents=True, exist_ok=True)
     (folder / "clips").mkdir(exist_ok=True)
@@ -352,7 +366,7 @@ def export_pack(folder, p, seed, *, mock=False, prompts_only=False):
             tmp.unlink(missing_ok=True)
 
 
-def resume(path, folder, eid, prompts_only=False):
+def resume(path, folder, eid, prompts_only=False, narrator=None):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)) as c:
         c.row_factory = sqlite3.Row
         row = c.execute("""SELECT m.filename,m.pack_json,s.visual_seed FROM muse_packs m
@@ -361,10 +375,10 @@ def resume(path, folder, eid, prompts_only=False):
     if not row:
         raise SystemExit("No saved pack for this episode")
     export_pack(folder / Path(row["filename"]).stem, json.loads(row["pack_json"]),
-                row["visual_seed"], prompts_only=prompts_only)
+                row["visual_seed"], prompts_only=prompts_only, narrator=narrator)
 
 
-def generate(path,folder,provider=gemini, *, mock=False):
+def generate(path,folder,provider=gemini, *, mock=False, narrator=None):
     with db.connect(path) as c:
         c.execute("""CREATE TABLE IF NOT EXISTS muse_packs(
             episode_id INTEGER PRIMARY KEY REFERENCES episodes(id), pack_json TEXT NOT NULL,
@@ -376,6 +390,13 @@ def generate(path,folder,provider=gemini, *, mock=False):
         total = series["total_parts"] if series else random.choice([1,1,1,2,3,4])
         sid = series["series_id"] if series else uuid.uuid4().hex
         pending = c.execute("SELECT * FROM episodes WHERE series_id=? AND part_number=?",(sid,part)).fetchone()
+        if part > 1 and not narrator:
+            previous = c.execute("""SELECT filename FROM muse_packs JOIN episodes ON id=episode_id
+                                    WHERE series_id=? AND part_number=?""", (sid,part-1)).fetchone()
+            if previous:
+                timing = folder / Path(previous["filename"]).stem / "voice" / "timing.json"
+                if timing.exists():
+                    narrator = json.loads(timing.read_text(encoding="utf8"))["narrator"]
         prior = [json.loads(r[0]) for r in c.execute(
             "SELECT pack_json FROM muse_packs JOIN episodes ON id=episode_id WHERE series_id=? ORDER BY part_number",(sid,))]
         history = [dict(r) for r in c.execute("SELECT series_title,premise_key,character_sheet FROM series WHERE series_id!=?",(sid,))]
@@ -433,7 +454,7 @@ def generate(path,folder,provider=gemini, *, mock=False):
         except BaseException:
             dest.unlink(missing_ok=True)
             raise
-    export_pack(dest.with_suffix(""), p, series["visual_seed"], mock=mock)
+    export_pack(dest.with_suffix(""), p, series["visual_seed"], mock=mock, narrator=narrator)
     return text
 
 
@@ -465,6 +486,7 @@ def reframe_first(path,folder):
 
 
 def offline():
+    from assemble_episode import load_voice, script, muse_seconds
     for action,voice,expected in [
             ("She blinks back tears","NARRATOR","reaction"),
             ("She answers quietly","Clara","dialogue"),
@@ -487,13 +509,21 @@ def offline():
             from unittest.mock import patch
             with patch.object(random,"choice",return_value=total):
                 for i in range(total):
-                    assert generate(path,folder,fixture,mock=True).startswith(f"# Episode {i+1} ")
+                    assert generate(path,folder,fixture,mock=True,
+                                    narrator="Ava" if not i else None).startswith(f"# Episode {i+1} ")
                     pack = folder / f"episode_{i+1}_test_{i+1}"
                     assert len(list((pack/"frames").glob("*.png"))) == 17
                     assert (pack/"clips").is_dir()
                     a,b = (pack/"muse_prompts.md").read_text(encoding="utf-8").split("## Part B")
                     assert a.count("### ") == 17 and b.count("### ") == 16
                     assert b.count("**Voice** [") == 16 and "But the middles" in b
+                    beats = script(pack/"muse_prompts.md")
+                    voice = load_voice(pack/"voice", beats, pack, mock=True)
+                    assert voice["narrator"] == "Ava"
+                    assert (pack/"captions.ass").read_text(encoding="utf8").count("Dialogue:") > 16
+                    assert [int(x) for x in re.findall(r"· Muse (\d+)s",b)] == voice["muse_seconds"]
+                    for n in voice["frames"]:
+                        assert (muse_seconds(n)-1)*150 < 4*n <= muse_seconds(n)*150
                     assert all(len(m.strip()) < 200 for m in b.split("```")[1::2])
                     if not i:
                         first = a.split("seed ")[1].splitlines()[0]
@@ -514,6 +544,7 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run",action="store_true")
     parser.add_argument("--mock",action="store_true")
+    parser.add_argument("--voice",choices=("Andrew","Ava"),help="Narrator for a new voice track")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--episode", type=int, help="Build or resume a saved episode without advancing")
     parser.add_argument("--prompts-only", action="store_true", help="Skip image requests for --episode")
@@ -527,7 +558,7 @@ if __name__=="__main__":
     if args.mock:
         offline()
     elif args.episode is not None:
-        resume(config.DB,config.ROOT/"packs",args.episode,args.prompts_only)
+        resume(config.DB,config.ROOT/"packs",args.episode,args.prompts_only,args.voice)
     elif args.reframe_first:
         sys.stdout.reconfigure(encoding="utf-8")
         print(reframe_first(config.DB,config.ROOT/"packs"),end="")
@@ -539,4 +570,4 @@ if __name__=="__main__":
         print(matches[0].read_text(encoding="utf-8"),end="")
     else:
         sys.stdout.reconfigure(encoding="utf-8")
-        print(generate(config.DB,config.ROOT/"packs"),end="")
+        print(generate(config.DB,config.ROOT/"packs",narrator=args.voice),end="")

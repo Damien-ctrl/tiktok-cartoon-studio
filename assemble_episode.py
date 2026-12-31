@@ -1,12 +1,14 @@
 """Build one vertical cut from a saved Muse pack. No publishing or database access."""
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import re
 import shutil
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -27,10 +29,14 @@ def ff(*args, data=None, cwd=None):
 
 
 def script(path):
-    body = path.read_text(encoding="utf8").split("## Part B", 1)[-1]
+    return parse_script(path.read_text(encoding="utf8"))
+
+
+def parse_script(text):
+    body = text.split("## Part B", 1)[-1]
     beats = []
     for block in re.split(r"(?m)^### ", body)[1:]:
-        title = block.splitlines()[0].strip()
+        title = block.splitlines()[0].split(" · ",1)[0].strip()
         entries = re.findall(r"(?m)^\*\*Voice\*\* \[([^\]\n]+)\] (.+)$", block)
         if title != f"shot_{len(beats)+1:02}.png" or len(entries) != 1:
             raise ValueError(f"Check shot order and voice line for {title}")
@@ -137,6 +143,66 @@ def timeline(takes, work):
     return frames
 
 
+def muse_seconds(frames):
+    # ceil((frames / FPS) * 0.8), using integer arithmetic at exact boundaries.
+    return (4*frames + 5*FPS-1)//(5*FPS)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def save_voice(work, beats, narrator, frames, mock=False):
+    with wave.open(str(work/"voiceover.wav"), "wb") as out:
+        out.setparams((1,2,SR,0,"NONE","NONE"))
+        out.writeframes((work/"voice.raw").read_bytes())
+    info = dict(narrator=narrator, voice=VOICES[narrator], mock=mock, fps=FPS,
+                beats=beats, frames=frames, muse_seconds=list(map(muse_seconds,frames)),
+                audio_sha256=digest(work/"voiceover.wav"))
+    (work/"timing.json").write_text(json.dumps(info, indent=2, ensure_ascii=False)+"\n", encoding="utf8")
+
+
+def load_voice(folder, beats, work=None, *, mock=False):
+    info = json.loads((folder/"timing.json").read_text(encoding="utf8"))
+    frames = info["frames"]
+    if (info["mock"] != mock or info["fps"] != FPS or info["beats"] != list(map(list,beats))
+            or len(frames) != len(beats) or any(type(n)!=int or n<=0 for n in frames)
+            or info["muse_seconds"] != list(map(muse_seconds,frames))
+            or info["audio_sha256"] != digest(folder/"voiceover.wav")):
+        raise ValueError("Voiceover or script changed. Rebuild the pack before assembly.")
+    with wave.open(str(folder/"voiceover.wav"),"rb") as wav:
+        if wav.getparams()[:4] != (1,2,SR,sum(frames)*SAMPLES):
+            raise ValueError("Saved voiceover does not match the frame clock")
+        if work:
+            (work/"voice.raw").write_bytes(wav.readframes(wav.getnframes()))
+    if work:
+        shutil.copyfile(folder/"words.ass",work/"captions.ass")
+    return info
+
+
+def prepare_voice(pack, beats, narrator, mock=False):
+    folder = pack/"voice"
+    if folder.exists():
+        info = load_voice(folder, beats, mock=mock)
+        if narrator and narrator != info["narrator"]:
+            raise ValueError("Move the existing voice folder aside before changing narrator")
+        return info
+    narrator = narrator or "Andrew"
+    with tempfile.TemporaryDirectory(dir=pack) as tmp:
+        work = Path(tmp)
+        takes = asyncio.run(narration(beats,mock,narrator))
+        frames = timeline(takes,work)
+        save_voice(work,beats,narrator,frames,mock)
+        staged = work/"voice"
+        staged.mkdir()
+        for name in ("voiceover.wav","timing.json"):
+            (work/name).replace(staged/name)
+        (work/"captions.ass").replace(staged/"words.ass")
+        info = load_voice(staged,beats,mock=mock)
+        staged.rename(folder)
+        return info
+
+
 def render(paths, frames, work, mock):
     piano(work/"bed.wav")
     shutil.copy(FONT, work/FONT.name)
@@ -147,7 +213,7 @@ def render(paths, frames, work, mock):
         duration = float(v.get("duration") or meta["format"]["duration"])
         target = n/FPS
         speed = min(1.12, duration/target)
-        if speed < .8:
+        if speed < .8 - 1e-9:
             raise ValueError(f"{path.name} is too short. Supply at least {target*.8:.2f}s of motion.")
         report.append(dict(clip=path.name, start_frame=sum(frames[:i]), frames=n, speed=speed))
         inputs.extend(["-threads","1","-i",path])
@@ -195,8 +261,13 @@ def assemble(pack, mock, narrator):
                    "-t",str(max(5,len(line.split())*.49)),"-c:v","libx264","-preset","ultrafast",
                    folder/f"shot_{i:02}.mp4")
         paths = clips(folder,len(beats))
-        takes = asyncio.run(narration(beats,mock,narrator))
-        frames = timeline(takes,work)
+        if mock:
+            frames = timeline(asyncio.run(narration(beats,True,narrator)),work)
+        else:
+            info = load_voice(pack/"voice",beats,work)
+            if narrator and narrator != info["narrator"]:
+                raise ValueError("Requested voice differs from the timed pack")
+            frames = info["frames"]
         render(paths,frames,work,mock)
         for name in ("assembly.json","captions.ass","final_tiktok.mp4"):
             (work/name).replace(dest/name)
@@ -206,7 +277,7 @@ def assemble(pack, mock, narrator):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--episode",type=int,default=1)
-    parser.add_argument("--voice",choices=VOICES,default="Andrew")
+    parser.add_argument("--voice",choices=VOICES,help="Require this saved narrator")
     parser.add_argument("--mock",action="store_true",help="Use local test tones and clips under mock/")
     parser.add_argument("--dry-run",action="store_true")
     args = parser.parse_args()

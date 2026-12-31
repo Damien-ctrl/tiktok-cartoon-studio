@@ -1,0 +1,109 @@
+{
+  "narrator": "Ava",
+  "voice": "en-US-AvaNeural",
+  "mock": false,
+  "fps": 30,
+  "beats": [
+    [
+      "NARRATOR",
+      "Something rattled inside the cover of Mom’s recipe book."
+    ],
+    [
+      "NARRATOR",
+      "I hadn’t opened it since her funeral."
+    ],
+    [
+      "NARRATOR",
+      "The bakery was locked. My dough needed another hour."
+    ],
+    [
+      "NARRATOR",
+      "I wanted to get her Sunday rolls right."
+    ],
+    [
+      "NARRATOR",
+      "Mom’s always melted on your tongue."
+    ],
+    [
+      "NARRATOR",
+      "Mine smelled exactly the way hers did. But the middles fell apart in my hands."
+    ],
+    [
+      "NARRATOR",
+      "A crescent of butter marked her favourite recipe."
+    ],
+    [
+      "NARRATOR",
+      "My thumb fit perfectly inside the little stain."
+    ],
+    [
+      "NARRATOR",
+      "For a moment, I could feel her guiding my hand."
+    ],
+    [
+      "NARRATOR",
+      "Then I heard it again, under the leather."
+    ],
+    [
+      "NARRATOR",
+      "I shook the book, expecting a loose coin."
+    ],
+    [
+      "NARRATOR",
+      "Only flour fell, but my nail caught the lining."
+    ],
+    [
+      "NARRATOR",
+      "I peeled it back and found a tiny pocket."
+    ],
+    [
+      "NARRATOR",
+      "I knew those blue stitches. Mom had sewn my apron."
+    ],
+    [
+      "NARRATOR",
+      "My hands shook as I pulled out a sealed envelope."
+    ],
+    [
+      "NARRATOR",
+      "That was my name. And that was Mom’s handwriting."
+    ]
+  ],
+  "frames": [
+    135,
+    89,
+    130,
+    91,
+    86,
+    199,
+    118,
+    122,
+    124,
+    91,
+    110,
+    137,
+    114,
+    139,
+    115,
+    122
+  ],
+  "muse_seconds": [
+    4,
+    3,
+    4,
+    3,
+    3,
+    6,
+    4,
+    4,
+    4,
+    3,
+    3,
+    4,
+    4,
+    4,
+    4,
+    4
+  ],
+  "audio_sha256": "268d9e52f35bc95094a939a031be44df0317fd3d6f597c973f832054f1a2944b"
+}

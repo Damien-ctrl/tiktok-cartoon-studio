@@ -112,9 +112,13 @@ Vertical 9:16, cinematic 3D Pixar-style animation, expressive stylized forms, so
 
 Upload each named PNG and paste only its motion block.
 
+**Ava · 61s of Muse footage · 64.067s edit**
+
+Select the indicated duration or the next longer available option. The editor can slow footage to 0.8×.
+
 Frame 06 covers original shots 06–07. Frame 07 resumes at original shot 08.
 
-### shot_01.png
+### shot_01.png · Muse 4s · Edit 4.500s
 
 ```
 Slide along the spine as Clara lifts the book. Gold edges flash in amber light.
@@ -122,7 +126,7 @@ Slide along the spine as Clara lifts the book. Gold edges flash in amber light.
 
 **Voice** [NARRATOR] Something rattled inside the cover of Mom’s recipe book.
 
-### shot_02.png
+### shot_02.png · Muse 3s · Edit 2.967s
 
 ```
 Hold tight as Clara glances sharply down. Copper light trembles in her eyes.
@@ -130,7 +134,7 @@ Hold tight as Clara glances sharply down. Copper light trembles in her eyes.
 
 **Voice** [NARRATOR] I hadn’t opened it since her funeral.
 
-### shot_03.png
+### shot_03.png · Muse 4s · Edit 4.333s
 
 ```
 Track behind Clara as she walks to the counter. Her bun sways through warm pools of light.
@@ -138,7 +142,7 @@ Track behind Clara as she walks to the counter. Her bun sways through warm pools
 
 **Voice** [NARRATOR] The bakery was locked. My dough needed another hour.
 
-### shot_04.png
+### shot_04.png · Muse 3s · Edit 3.033s
 
 ```
 Ease in as Clara inhales and closes her eyes. Amber dust floats past her lashes.
@@ -146,7 +150,7 @@ Ease in as Clara inhales and closes her eyes. Amber dust floats past her lashes.
 
 **Voice** [NARRATOR] I wanted to get her Sunday rolls right.
 
-### shot_05.png
+### shot_05.png · Muse 3s · Edit 2.867s
 
 ```
 Orbit the icing spiral as Clara lifts the roll. Glaze glints under the pendant.
@@ -154,7 +158,7 @@ Orbit the icing spiral as Clara lifts the roll. Glaze glints under the pendant.
 
 **Voice** [NARRATOR] Mom’s always melted on your tongue.
 
-### shot_06.png
+### shot_06.png · Muse 6s · Edit 6.633s
 
 ```
 Tilt down as Clara splits the roll. Crumbs tumble down her apron in golden sidelight.
@@ -162,7 +166,7 @@ Tilt down as Clara splits the roll. Crumbs tumble down her apron in golden sidel
 
 **Voice** [NARRATOR] Mine smelled exactly the way hers did. But the middles fell apart in my hands.
 
-### shot_07.png
+### shot_07.png · Muse 4s · Edit 3.933s
 
 ```
 Skim the page as Clara turns it. Raking light reveals the butter stain.
@@ -170,7 +174,7 @@ Skim the page as Clara turns it. Raking light reveals the butter stain.
 
 **Voice** [NARRATOR] A crescent of butter marked her favourite recipe.
 
-### shot_08.png
+### shot_08.png · Muse 4s · Edit 4.067s
 
 ```
 Lock overhead as Clara settles her thumb into the crescent. Warm light shines through the paper.
@@ -178,7 +182,7 @@ Lock overhead as Clara settles her thumb into the crescent. Warm light shines th
 
 **Voice** [NARRATOR] My thumb fit perfectly inside the little stain.
 
-### shot_09.png
+### shot_09.png · Muse 4s · Edit 4.133s
 
 ```
 Push in as Clara blinks back a tear. Amber light shimmers on her lashes.
@@ -186,7 +190,7 @@ Push in as Clara blinks back a tear. Amber light shimmers on her lashes.
 
 **Voice** [NARRATOR] For a moment, I could feel her guiding my hand.
 
-### shot_10.png
+### shot_10.png · Muse 3s · Edit 3.033s
 
 ```
 Drift over her shoulder as Clara tilts the book inward. A cool highlight traces the loose cover.
@@ -194,7 +198,7 @@ Drift over her shoulder as Clara tilts the book inward. A cool highlight traces 
 
 **Voice** [NARRATOR] Then I heard it again, under the leather.
 
-### shot_11.png
+### shot_11.png · Muse 3s · Edit 3.667s
 
 ```
 Hold on the corner as Clara shakes the book once. A gold reflection ripples along the binding.
@@ -202,7 +206,7 @@ Hold on the corner as Clara shakes the book once. A gold reflection ripples alon
 
 **Voice** [NARRATOR] I shook the book, expecting a loose coin.
 
-### shot_12.png
+### shot_12.png · Muse 4s · Edit 4.567s
 
 ```
 Follow falling flour as Clara catches the lining with a nail. Side light picks out the lifted edge.
@@ -210,7 +214,7 @@ Follow falling flour as Clara catches the lining with a nail. Side light picks o
 
 **Voice** [NARRATOR] Only flour fell, but my nail caught the lining.
 
-### shot_13.png
+### shot_13.png · Muse 4s · Edit 3.800s
 
 ```
 Rise from counter height as Clara peels back the cloth. Window light outlines a hidden pocket.
@@ -218,7 +222,7 @@ Rise from counter height as Clara peels back the cloth. Window light outlines a 
 
 **Voice** [NARRATOR] I peeled it back and found a tiny pocket.
 
-### shot_14.png
+### shot_14.png · Muse 4s · Edit 4.633s
 
 ```
 Rack focus from pocket to apron as Clara draws the seams together. Amber light catches the blue thread.
@@ -226,7 +230,7 @@ Rack focus from pocket to apron as Clara draws the seams together. Amber light c
 
 **Voice** [NARRATOR] I knew those blue stitches. Mom had sewn my apron.
 
-### shot_15.png
+### shot_15.png · Muse 4s · Edit 3.833s
 
 ```
 Track right as Clara draws out the envelope. Its corner quivers in soft violet rim light.
@@ -234,7 +238,7 @@ Track right as Clara draws out the envelope. Its corner quivers in soft violet r
 
 **Voice** [NARRATOR] My hands shook as I pulled out a sealed envelope.
 
-### shot_16.png
+### shot_16.png · Muse 4s · Edit 4.067s
 
 ```
 Push in as Clara's eyes widen, then hold. A warm reflection steadies on her wet lashes.
