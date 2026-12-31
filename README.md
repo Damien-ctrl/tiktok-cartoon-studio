@@ -1,5 +1,15 @@
 # Muse production packs
 
+## Read-only performance feedback
+
+Before Gemini writes a new episode, the generator refreshes @pocketparables3d metrics via TikTok Display API video.list. Use a token authorized for video.list. Configure TIKTOK_ACCESS_TOKEN, TIKTOK_REFRESH_TOKEN, TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET in the ignored .env. The existing publishing authorization may lack this read scope. Refresh replaces the token pair locally. If no verified API videos are available, a bounded HTTP fallback reads public TikTok page metadata without login, browser control or challenge bypasses. Public pages may omit all counters.
+
+Run `python tiktok_analytics.py` for a standalone refresh. The local database stores the latest verified counts and captions in tiktok_metrics and creative details in pack_features. The tables join by episode_id. Unique caption matches ignore hashtags, part prefixes, spacing and punctuation. For an edited caption use `python tiktok_analytics.py --link EPISODE_ID VIDEO_ID` with a verified video already fetched. Publishing receipts are separate. Keep the production database local.
+
+Only the immediately preceding pack informs the next prompt. Below 500 views or below 4% likes per view triggers a faster opening and stronger question. Otherwise Gemini gets the successful pacing, tone and hook style. Missing measurements leave guidance neutral. If a refresh fails, the latest saved data remains available. No public caption or account secret is passed to Gemini by the analytics module. Generated results still need editorial review.
+
+Offline checks use `python tiktok_analytics.py --dry-run --mock` and `python make_pack.py --dry-run --mock` with temporary databases. The analytics command also accepts `--dry-run` alone.
+
 ## Assemble a finished vertical cut
 
 Use Python 3.11+ with the dependencies in requirements.txt, FFmpeg with libass, and ffprobe on PATH. In the project root on Windows run:
