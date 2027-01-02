@@ -1,5 +1,7 @@
 """Read-only TikTok performance feedback for the local story generator."""
 import argparse
+from datetime import datetime, timezone
+from html import escape
 import json
 import os
 import re
@@ -18,6 +20,96 @@ API = "https://open.tiktokapis.com/v2/"
 FIELDS = "id,share_url,video_description,duration,view_count,like_count,comment_count,share_count"
 ENV = config.ROOT / ".env"
 FAILURES = (requests.RequestException, ValueError, TypeError, KeyError, AttributeError, OSError)
+
+CHART = "https://ads.tiktok.com/creative_radar_api/v1/popular_trend/sound/rank_list"
+CENTER = "https://ads.tiktok.com/creative/creativeCenter/trends"
+MOOD = re.compile(r"\b(emotional|storytelling|cinematic|sentimental|nostalgic|melanchol\w*|"
+                  r"heartfelt|tender|reflective|heartwarming|dramatic|suspense\w*|inspirational)\b", re.I)
+
+
+def chart(http, region):
+    params = dict(period=7, page=1, limit=50, rank_type="popular",
+                  new_on_board="false", commercial_music="true")
+    if region == "GB":
+        params["country_code"] = region
+    response = http.get(CHART, params=params, timeout=5, allow_redirects=False)
+    if response.status_code != 200:
+        return []
+    payload = response.json()
+    if payload.get("code") != 0:
+        return []
+    data = payload["data"]
+    if data.get("country_code", region if region=="GB" else None) != region:
+        return []
+    return data.get("sound_list") or data.get("list", [])
+
+
+def pick_sound(rows, region):
+    if not isinstance(rows, list):
+        return None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        flags = [row[k] for k in ("is_commercial","commercial_music","approved_for_business_use")
+                 if k in row]
+        if not flags or not all(flag is True for flag in flags):
+            continue
+        if row.get("is_copyright") is False:
+            continue
+        # A worldwide ranking alone cannot establish UK clearance.
+        markets = row.get("commercial_regions", ["GB"] if region == "GB" else [])
+        if not isinstance(markets, list) or "GB" not in markets:
+            continue
+        mood = row.get("mood") or row.get("moods") or row.get("mood_tags")
+        if isinstance(mood, list):
+            mood = " ".join(x for x in mood if isinstance(x, str))
+        if not isinstance(mood, str) or not MOOD.search(mood):
+            continue
+        name = row.get("title") or row.get("music_name") or row.get("sound_name")
+        artist = row.get("author") or row.get("artist") or row.get("author_name")
+        if all(isinstance(x,str) and x.strip() and x.isprintable() and len(x)<=180
+               for x in (name, artist)):
+            return tuple(re.sub(r"([\\`*_\[\]])", r"\\\1", escape(x.strip(), quote=False))
+                         for x in (name, artist))
+
+
+def sound_block(http=requests, *, offline=False, snapshot=None):
+    today = datetime.now(timezone.utc).date().isoformat()
+    header = "### Trending TikTok Sound Recommendation\n\n"
+    mix = "100% Original / 8–12% Added Sound"
+    result = None
+    if not offline:
+        for region in ("GB", "GLOBAL"):
+            try:
+                result = pick_sound(chart(http,region),region)
+            except FAILURES:
+                continue
+            if result:
+                source = "live chart"
+                break
+        if not result and snapshot:
+            try:
+                saved = json.loads(snapshot.read_text(encoding="utf8"))
+                if saved.get("date_utc")==today and saved.get("source")==CENTER:
+                    for region in ("GB","GLOBAL"):
+                        result = pick_sound(saved.get(region),region)
+                        if result:
+                            source = "local chart review"
+                            break
+            except FAILURES:
+                pass
+    if result:
+        name, artist = result
+        body = (f"**Sound Name** — {name}  \n**Artist** — {artist}  \n"
+                f"**Use it?** Yes, only if still listed in UK Commercial Sounds for this post at upload.  \n"
+                f"**Volume** — {mix}  \n"
+                f"{'UK' if region=='GB' else 'Global'} · 7 days · {source} · {today} UTC")
+    else:
+        reason = "Offline preview" if offline else "No verified UK commercial mood match"
+        body = (f"**Sound Name** — None verified  \n**Use it?** No. {reason}.  \n"
+                f"**Volume** — 100% Original / 0% Added Sound  \n"
+                f"If cleared at upload, use {mix}.  \n{today} UTC")
+    return header + body + f" · [TikTok Creative Center]({CENTER})\n"
 
 
 def rotate(http, env, path):
@@ -264,6 +356,23 @@ def dry_run():
         r.json.return_value=data
         return r
     with tempfile.TemporaryDirectory() as root:
+        sample = dict(title="Mock Song",author="Fixture",mood="Cinematic",is_commercial=True)
+        assert not pick_sound([dict(sample,is_commercial=False),dict(sample,mood="Dance")],"GB")
+        assert not pick_sound([sample],"GLOBAL")
+        chart_http = Mock()
+        denied = response({"code":40101})
+        def chart_response(song, region="GLOBAL"):
+            return response({"code":0,"data":{"country_code":region,"sound_list":[song]}})
+        chart_http.get.side_effect = [chart_response(sample,"GB"), denied,
+            chart_response(dict(sample,commercial_regions=["GB"])), denied, denied, denied, denied]
+        assert "Mock Song" in sound_block(chart_http)
+        assert "Global" in sound_block(chart_http)
+        snapshot = Path(root)/"chart.json"
+        snapshot.write_text(json.dumps(dict(source=CENTER,date_utc="2000-01-01",GB=[sample])))
+        assert "None verified" in sound_block(chart_http,snapshot=snapshot)
+        snapshot.write_text(json.dumps(dict(source=CENTER,date_utc=datetime.now(timezone.utc).date().isoformat(),GB=[sample])))
+        assert "local chart review" in sound_block(chart_http,snapshot=snapshot)
+        print("PASS sound recommendations: UK, global, rights, mood, denied and stale charts")
         path=Path(root)/"test.env"
         http=Mock()
         http.get.return_value=Mock(status_code=200,text="<html></html>")
@@ -298,10 +407,13 @@ def dry_run():
 if __name__=="__main__":
     cli=argparse.ArgumentParser()
     cli.add_argument("--dry-run",action="store_true")
+    cli.add_argument("--sound",action="store_true",help="Print the current upload recommendation only")
     cli.add_argument("--mock",action="store_true")
     cli.add_argument("--link",nargs=2,metavar=("EPISODE","VIDEO_ID"))
     args=cli.parse_args()
     if args.dry_run or args.mock:
         dry_run()
+    elif args.sound:
+        print(sound_block(snapshot=config.ROOT/"packs"/"creative_center.json"))
     else:
         print(update(config.DB,config.ROOT/"packs",link=args.link) or "No matched previous episode.")

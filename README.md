@@ -50,3 +50,15 @@ Run `python make_pack.py` for a new story part. To rebuild an existing episode w
 Rendering needs FFmpeg on PATH and a Pollinations key with balance and usage access. After confirming account rights and free-only use, set `POLLINATIONS_API_KEY` and `POLLINATIONS_FREE_ONLY_CONFIRMED=true` in the untracked .env. Never commit a key. The renderer checks for zero paid balance and sufficient free tier before each request at 0.002 Pollen per image (0.034 for 17). Missing credentials leave prompts ready. Changed pricing, missing balance detail or generation errors stop rendering. Resume with `--episode ID` because story registration precedes rendering.
 
 The first listed actor supplies the single model seed in group shots. Seeds aid continuity without guaranteeing identity. Review each PNG before animation. Existing files are preserved, so move any rejected frame aside before resuming. Local Lanczos scaling and center cropping produce 1080×1920 PNGs. Use `python make_pack.py --dry-run --mock` for isolated offline tests.
+
+### TikTok sound metadata
+
+New episode Markdown upload kits check the seven-day UK chart, then the global chart. Run `python tiktok_analytics.py --sound` to recheck at upload. No music is downloaded or added. TikTok can deny unauthenticated chart requests. A refusal, missing mood or missing rights evidence leaves the original mix intact. Reconfirm the exact name and artist in UK Commercial Sounds for the intended placement before using a track.
+
+Optional fallback if the public chart is inaccessible: transcribe a same-day Creative Center seven-day chart review into `packs/creative_center.json` in chart order using this format. Replace placeholders with verified values. Mark commercial eligibility only after checking UK availability. This is a trusted local record, not a native TikTok export.
+
+```json
+{"date_utc":"YYYY-MM-DD","source":"https://ads.tiktok.com/creative/creativeCenter/trends","GB":[],"GLOBAL":[{"title":"Exact sound title","author":"Exact artist","mood":"Cinematic","is_commercial":true,"commercial_regions":["GB"]}]}
+```
+
+See the [episode workflow](EPISODE_WORKFLOW.md) for offline previews, flexible durations, silent and narrated cuts, and persistent character and environment references.
